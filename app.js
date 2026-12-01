@@ -17,8 +17,14 @@
   const HINTS_PER_GAME = 3;
   const HISTORY_MAX = 120;
 
+  const THEMES = [
+    { key: 'dark',  name: 'Nuit',  icon: '#i-moon' },
+    { key: 'day',   name: 'Jour',  icon: '#i-sun' },
+    { key: 'light', name: 'Clair', icon: '#i-sunrise' },
+  ];
+
   const SETTING_DEFS = [
-    ['mistakeLimit',  'Limite d’erreurs',              'La partie s’arrête après 3 erreurs'],
+    ['mistakeLimit',  'Limite d’erreurs',              'En solo, la partie s’arrête après 3 erreurs'],
     ['autoNotes',     'Effacement auto des notes',      'Retire le chiffre placé des notes voisines'],
     ['highlightArea', 'Surligner la zone',              'Ligne, colonne et bloc de la case choisie'],
     ['highlightSame', 'Surligner les chiffres identiques', 'Y compris dans les notes'],
@@ -28,15 +34,21 @@
     ['haptics',       'Vibrations',                     'Retour haptique sur iPhone'],
   ];
   const DEFAULT_SETTINGS = {
-    theme: 'system', mistakeLimit: true, autoNotes: true, highlightArea: true,
-    highlightSame: true, highlightDup: true, hideUsed: true, timer: true, haptics: true,
+    theme: 'dark', mistakeLimit: true, autoNotes: true, highlightArea: true,
+    highlightSame: true, highlightDup: true, hideUsed: true, timer: true, haptics: true, pseudo: '',
   };
+
+  // Multijoueur : même origine en local (python3 server.py), sinon le service Render.
+  const LOCAL = location.protocol.startsWith('http') && /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.)/.test(location.hostname);
+  const API = window.NEUF_API || (LOCAL ? '' : 'https://sudoku-neuf-api.onrender.com');
+  const SHARE_URL = 'https://sudoku-neuf.onrender.com';
+  const MP_MISTAKES = [[1, '1'], [3, '3'], [5, '5'], [0, '∞']];
 
   // ------------------------------------------------------------------ géométrie
   const ROW = (i) => (i / 9) | 0;
   const COL = (i) => i % 9;
   const BOX = (i) => ((i / 27) | 0) * 3 + (((i % 9) / 3) | 0);
-  const UNITS_OF = [];   // pour chaque case : [ligne, colonne, bloc] (listes d'indices)
+  const UNITS_OF = [];
   const PEERS = [];
   {
     const rows = [], cols = [], boxes = [];
@@ -58,18 +70,24 @@
   };
 
   let settings = { ...DEFAULT_SETTINGS, ...store.get('settings', {}) };
-  let progress = store.get('progress', {});   // { niveau: { index: { time, score, mistakes } } }
-  let stats = store.get('stats', {});         // { niveau: { played, won, perfect, best, total, streak, bestStreak } }
+  if (!THEMES.some((t) => t.key === settings.theme)) settings.theme = 'dark';
+  let progress = store.get('progress', {});
+  let stats = store.get('stats', {});
   let game = store.get('game', null);
   if (game && !(window.PUZZLES[game.level] && window.PUZZLES[game.level][game.index])) game = null;
+  let mp = store.get('mp', null); // session multijoueur : { code, playerId, token, ready, phase, room }
 
-  const ui = { screen: 'home', levelsTab: 'facile', statsTab: 'facile', paused: false, sheet: null, modal: false };
+  const ui = { screen: 'home', levelsTab: 'facile', statsTab: 'facile', paused: false, sheet: null, modal: false,
+    create: { level: 'moyen', mistakes: 3, notes: true, hints: true } };
 
   const saveGame = () => store.set('game', game);
+  const saveMp = () => store.set('mp', mp);
+  const saveSettings = () => store.set('settings', settings);
   const saveAll = () => { store.set('progress', progress); store.set('stats', stats); saveGame(); };
 
   // ------------------------------------------------------------------ utilitaires
   const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtTime = (s) => {
     if (s == null) return '—';
     const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, sec = s % 60;
@@ -77,6 +95,7 @@
     return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
   };
   const fmtNum = (n) => n.toLocaleString('fr-FR');
+  const ordinal = (n) => (n === 1 ? '1er' : `${n}e`);
   const lstats = (lv) => (stats[lv] ||= { played: 0, won: 0, perfect: 0, best: null, total: 0, streak: 0, bestStreak: 0 });
   const solvedCount = (lv) => Object.keys(progress[lv] || {}).length;
   const puzzleCount = (lv) => window.PUZZLES[lv].length;
@@ -87,7 +106,7 @@
     t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.hidden = true), 1800);
+    toastTimer = setTimeout(() => (t.hidden = true), 2200);
   }
 
   function haptic(kind) {
@@ -105,19 +124,28 @@
   }
 
   // ------------------------------------------------------------------ thème
-  const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
   function applyTheme() {
-    const t = settings.theme;
-    const theme = t === 'day' || t === 'light' || t === 'dark' ? t : darkMq.matches ? 'dark' : 'light';
-    document.documentElement.dataset.theme = theme;
-    // barre d'état / barre d'adresse assorties au fond
+    const theme = THEMES.find((t) => t.key === settings.theme) || THEMES[0];
+    document.documentElement.dataset.theme = theme.key;
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-    for (const m of document.querySelectorAll('meta[name="theme-color"]')) { m.content = bg; m.removeAttribute('media'); }
+    for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = bg;
+    $('#theme-btn use').setAttribute('href', theme.icon);
+    $('#theme-btn').setAttribute('aria-label', `Apparence : ${theme.name}`);
+    for (const b of document.querySelectorAll('#theme-menu [data-theme]')) {
+      const on = b.dataset.theme === theme.key;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    }
   }
-  darkMq.addEventListener('change', applyTheme);
+  function toggleThemeMenu(open) {
+    const menu = $('#theme-menu');
+    const show = open ?? menu.hidden;
+    menu.hidden = !show;
+    $('#theme-btn').setAttribute('aria-expanded', String(show));
+  }
 
   // ------------------------------------------------------------------ modèle de partie
-  function createGame(level, index) {
+  function createGame(level, index, mpRules = null) {
     const pz = window.PUZZLES[level][index];
     return {
       level, index, id: pz.id,
@@ -126,12 +154,15 @@
       notes: new Array(81).fill(0),
       awarded: new Array(81).fill(0),
       hinted: [],
-      mistakes: 0, hints: HINTS_PER_GAME, score: 0, elapsed: 0,
+      mistakes: 0,
+      hints: mpRules ? (mpRules.hints ? HINTS_PER_GAME : 0) : HINTS_PER_GAME,
+      score: 0, elapsed: 0,
       selected: pz.p.indexOf('0'),
       notesMode: false,
       history: [],
       status: 'playing',
       secondChance: false,
+      mp: mpRules,
     };
   }
 
@@ -140,14 +171,35 @@
   const isCorrect = (i) => game.values[i] !== 0 && game.values[i] === sol(i);
   const playable = () => game && game.status === 'playing' && !ui.paused && !ui.modal;
   const isSolved = () => game.values.every((v, i) => v === sol(i));
+  const mistakeCap = () => (game.mp ? game.mp.mistakes : settings.mistakeLimit ? MAX_MISTAKES : 0);
+  const notesAllowed = () => !game.mp || game.mp.notes;
+  const hintsAllowed = () => !game.mp || game.mp.hints;
+  const inMpGame = () => !!(game && game.mp && mp && mp.code === game.mp.code && mp.phase !== 'lobby');
+
+  function progressPct() {
+    let total = 0, done = 0;
+    for (let i = 0; i < 81; i++) {
+      if (isGiven(i)) continue;
+      total++;
+      if (isCorrect(i)) done++;
+    }
+    return total ? Math.floor((done * 100) / total) : 100;
+  }
 
   function pushHistory() {
     game.history.push({ v: game.values.join(''), n: game.notes.slice(), s: game.selected });
     if (game.history.length > HISTORY_MAX) game.history.shift();
   }
 
-  function abandonIfPlaying() {
-    if (game && game.status === 'playing') { lstats(game.level).streak = 0; store.set('stats', stats); }
+  /** Abandonne la partie en cours (solo : casse la série ; multi : quitte la partie). */
+  function abandonCurrent() {
+    if (!game) return;
+    if (game.mp) {
+      if (mp && mp.code === game.mp.code) mpQuit();
+    } else if (game.status === 'playing') {
+      lstats(game.level).streak = 0;
+      store.set('stats', stats);
+    }
   }
 
   function nextIndex(level, after = -1) {
@@ -161,15 +213,17 @@
 
   async function startGame(level, index) {
     if (game && game.status === 'playing') {
-      if (game.level === level && game.index === index) return openGame();
+      if (!game.mp && game.level === level && game.index === index) return openGame();
       const ok = await confirmDialog(
-        'Partie en cours',
-        `La grille ${LEVEL[game.level].name} n°${game.index + 1} n’est pas terminée. L’abandonner ?`,
-        'Abandonner'
+        game.mp ? 'Partie multijoueur en cours' : 'Partie en cours',
+        game.mp
+          ? 'Vous allez quitter la partie multijoueur. Les autres joueurs continueront sans vous.'
+          : `La grille ${LEVEL[game.level].name} n°${game.index + 1} n’est pas terminée. L’abandonner ?`,
+        game.mp ? 'Quitter' : 'Abandonner'
       );
       if (!ok) return;
     }
-    abandonIfPlaying();
+    abandonCurrent();
     game = createGame(level, index);
     lstats(level).played++;
     saveAll();
@@ -177,9 +231,9 @@
   }
 
   function restartGame() {
-    if (!game) return;
+    if (!game || game.mp) return;
     const { level, index } = game;
-    abandonIfPlaying();
+    abandonCurrent();
     game = createGame(level, index);
     lstats(level).played++;
     saveAll();
@@ -213,7 +267,6 @@
     }
     if (settings.autoNotes) clearPeerNotes(i, d);
     animateCell(i, 'pop');
-    // lignes / colonnes / blocs complétés
     let delay = 0;
     for (const unit of UNITS_OF[i]) {
       if (unit.every((c) => isCorrect(c))) {
@@ -228,10 +281,7 @@
     if (!playable()) return;
     const i = game.selected;
     if (i < 0) return toast('Choisissez une case');
-    if (isGiven(i) || isCorrect(i)) {
-      // case déjà juste : on surligne simplement ce chiffre
-      return;
-    }
+    if (isGiven(i) || isCorrect(i)) return;
     if (game.notesMode) {
       if (game.values[i]) return;
       pushHistory();
@@ -251,7 +301,8 @@
       game.mistakes++;
       haptic('error');
       animateCell(i, 'shake');
-      if (settings.mistakeLimit && game.mistakes >= MAX_MISTAKES) {
+      const cap = mistakeCap();
+      if (cap && game.mistakes >= cap) {
         afterChange();
         return lose();
       }
@@ -283,7 +334,7 @@
   }
 
   function toggleNotes() {
-    if (!game || game.status !== 'playing') return;
+    if (!game || game.status !== 'playing' || !notesAllowed()) return;
     game.notesMode = !game.notesMode;
     renderInfo();
     renderNumpad();
@@ -304,7 +355,7 @@
   }
 
   function hint() {
-    if (!playable()) return;
+    if (!playable() || !hintsAllowed()) return;
     if (game.hints <= 0) return toast('Plus d’indice disponible pour cette grille');
     let i = game.selected;
     if (i < 0 || isGiven(i) || isCorrect(i)) i = pickHintCell();
@@ -313,7 +364,7 @@
     const d = sol(i);
     game.values[i] = d;
     game.notes[i] = 0;
-    game.awarded[i] = 1; // pas de points pour un indice
+    game.awarded[i] = 1;
     game.hinted.push(i);
     game.hints--;
     game.selected = i;
@@ -335,13 +386,31 @@
     renderNumpad();
     renderInfo();
     saveGame();
+    if (inMpGame()) renderMpBars();
   }
 
   // ------------------------------------------------------------------ fin de partie
+  function waveBoard() {
+    const board = $('#board');
+    board.classList.remove('won');
+    void board.offsetWidth;
+    board.classList.add('won');
+    setTimeout(() => board.classList.remove('won'), 1300);
+  }
+
   function win() {
     game.status = 'won';
-    const sel = game.selected;
     game.selected = -1;
+    game.history = [];
+    if (game.mp) {
+      saveGame();
+      renderBoard(); renderNumpad(); renderInfo();
+      haptic('success');
+      waveBoard();
+      mpTick(true);
+      setTimeout(() => showMpResults(), 1300);
+      return;
+    }
     const lv = game.level, idx = game.index, t = game.elapsed;
     const s = lstats(lv);
     s.won++;
@@ -358,20 +427,11 @@
       score: prev ? Math.max(prev.score, game.score) : game.score,
       mistakes: prev ? Math.min(prev.mistakes, game.mistakes) : game.mistakes,
     };
-    game.history = [];
     saveAll();
-    renderBoard();
-    renderNumpad();
-    renderInfo();
+    renderBoard(); renderNumpad(); renderInfo();
     haptic('success');
-
-    const board = $('#board');
-    board.classList.remove('won');
-    void board.offsetWidth;
-    if (sel >= 0) board.style.setProperty('--origin', sel);
-    board.classList.add('won');
+    waveBoard();
     setTimeout(() => {
-      board.classList.remove('won');
       showModal({
         art: '<div class="ring"><svg><use href="#i-check"/></svg></div>',
         title: game.mistakes === 0 ? 'Parfait !' : 'Bravo !',
@@ -391,6 +451,13 @@
 
   function lose() {
     game.status = 'lost';
+    if (game.mp) {
+      saveGame();
+      renderInfo();
+      mpTick(true);
+      setTimeout(() => showMpResults(), 400);
+      return;
+    }
     lstats(game.level).streak = 0;
     saveAll();
     renderInfo();
@@ -535,15 +602,18 @@
   function renderInfo() {
     if (!game) return;
     $('#g-level').textContent = LEVEL[game.level].name;
-    $('#g-num').textContent = `Grille ${game.index + 1} / ${puzzleCount(game.level)}`;
+    $('#g-num').textContent = game.mp ? `Multijoueur · ${game.mp.code}` : `Grille ${game.index + 1} / ${puzzleCount(game.level)}`;
     const m = $('#g-mistakes');
-    m.textContent = settings.mistakeLimit ? `${game.mistakes}/${MAX_MISTAKES}` : String(game.mistakes);
+    const cap = mistakeCap();
+    m.textContent = cap ? `${game.mistakes}/${cap}` : String(game.mistakes);
     m.classList.toggle('bad', game.mistakes > 0);
     $('#g-score').textContent = fmtNum(game.score);
     renderTime();
     $('#g-time-wrap').classList.toggle('no-timer', !settings.timer);
-    const notesBtn = $('#btn-notes');
-    notesBtn.setAttribute('aria-pressed', String(game.notesMode));
+    if (!notesAllowed()) game.notesMode = false;
+    $('#btn-notes').hidden = !notesAllowed();
+    $('#btn-hint').hidden = !hintsAllowed();
+    $('#btn-notes').setAttribute('aria-pressed', String(game.notesMode));
     $('#notes-pill').textContent = game.notesMode ? 'ON' : 'OFF';
     $('#hint-count').textContent = game.hints;
     $('#btn-hint').disabled = game.hints <= 0;
@@ -566,16 +636,20 @@
     renderNumpad();
     renderInfo();
     renderPause();
+    renderMpBars();
   }
 
   // ------------------------------------------------------------------ rendu : écrans
   function renderHome() {
     const cont = $('#btn-continue');
-    const active = game && game.status === 'playing';
+    const active = game && game.status === 'playing' && (!game.mp || inMpGame());
     cont.hidden = !active;
     $('#btn-new').classList.toggle('btn-primary', !active);
-    if (active) $('#continue-meta').textContent = `${LEVEL[game.level].name} · n°${game.index + 1} · ${fmtTime(game.elapsed)}`;
-
+    if (active) {
+      $('#continue-meta').textContent = game.mp
+        ? `Multijoueur · ${LEVEL[game.level].name} · code ${game.mp.code}`
+        : `${LEVEL[game.level].name} · n°${game.index + 1} · ${fmtTime(game.elapsed)}`;
+    }
     const total = LEVELS.reduce((a, l) => a + puzzleCount(l.key), 0);
     const done = LEVELS.reduce((a, l) => a + solvedCount(l.key), 0);
     let html = `<div class="hp-head"><strong>Progression</strong><span>${done} / ${total} grilles</span></div>`;
@@ -586,11 +660,15 @@
     $('#home-progress').innerHTML = html;
   }
 
+  function chipsHtml(active, attr = 'data-level') {
+    return LEVELS.map((l) =>
+      `<button class="chip${l.key === active ? ' active' : ''}" role="tab" aria-selected="${l.key === active}" ${attr}="${l.key}">${l.name}</button>`
+    ).join('');
+  }
+
   function renderChips(container, active, onPick) {
     const el = $(container);
-    el.innerHTML = LEVELS.map((l) =>
-      `<button class="chip${l.key === active ? ' active' : ''}" role="tab" aria-selected="${l.key === active}" data-level="${l.key}">${l.name}</button>`
-    ).join('');
+    el.innerHTML = chipsHtml(active);
     el.onclick = (e) => {
       const b = e.target.closest('[data-level]');
       if (b) onPick(b.dataset.level);
@@ -605,7 +683,7 @@
     let html = '';
     for (let i = 0; i < puzzleCount(lv); i++) {
       const d = done[i];
-      const cur = game && game.status === 'playing' && game.level === lv && game.index === i;
+      const cur = game && !game.mp && game.status === 'playing' && game.level === lv && game.index === i;
       html += `<button class="tile${d ? ' done' : ''}${cur ? ' current' : ''}" data-level="${lv}" data-index="${i}" aria-label="Grille ${i + 1}${d ? ', résolue' : ''}">
         ${d ? '<svg class="tick"><use href="#i-check"/></svg>' : ''}
         <b>${i + 1}</b><small>${d ? fmtTime(d.time) : ''}</small></button>`;
@@ -640,31 +718,37 @@
     }).join('');
   }
 
+  const switchHtml = (key, label, sub, on, attr = 'data-setting') =>
+    `<div class="setting"><div><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>
+     <button class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" ${attr}="${key}"></button></div>`;
+
   function renderSettings() {
-    for (const b of document.querySelectorAll('#theme-seg button')) b.classList.toggle('active', b.dataset.theme === settings.theme);
-    $('#settings-list').innerHTML = SETTING_DEFS.map(([k, label, sub]) =>
-      `<div class="setting"><div><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>
-       <button class="switch" role="switch" aria-checked="${!!settings[k]}" aria-label="${label}" data-setting="${k}"></button></div>`
-    ).join('');
-    $('#btn-restart').hidden = !(ui.screen === 'game' && game);
+    $('#settings-list').innerHTML = SETTING_DEFS.map(([k, label, sub]) => switchHtml(k, label, sub, settings[k])).join('');
+    $('#btn-restart').hidden = !(ui.screen === 'game' && game && !game.mp);
   }
 
   function showScreen(name) {
     ui.screen = name;
+    toggleThemeMenu(false);
     for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === 'screen-' + name);
-    $('#tabbar').classList.toggle('hidden', name === 'game');
+    $('#tabbar').classList.toggle('hidden', name === 'game' || name === 'lobby');
     for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.tab === name);
     if (name === 'home') renderHome();
     if (name === 'levels') renderLevels();
     if (name === 'stats') renderStats();
+    if (name === 'multi') wakeServer();
+    if (name === 'lobby') renderLobby();
     if (name !== 'game') saveGame();
   }
 
   // ------------------------------------------------------------------ feuilles & modales
   function openSheet(id) {
     closeSheet();
+    toggleThemeMenu(false);
     if (id === 'sheet-new') renderNewSheet();
     if (id === 'sheet-settings') renderSettings();
+    if (id === 'sheet-create') renderCreateSheet();
+    if (id === 'sheet-join') renderJoinSheet();
     ui.sheet = id;
     $('#scrim').hidden = false;
     $('#' + id).hidden = false;
@@ -673,15 +757,18 @@
     if (!ui.sheet) return;
     $('#' + ui.sheet).hidden = true;
     $('#scrim').hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     ui.sheet = null;
   }
 
-  function showModal({ art = '', title, text = '', stats: st = [], actions }) {
+  function showModal({ art = '', title, text = '', stats: st = [], extra = '', actions }) {
     ui.modal = true;
     $('#modal-art').innerHTML = art;
     $('#modal-title').textContent = title;
     $('#modal-text').textContent = text;
+    $('#modal-text').hidden = !text;
     $('#modal-stats').innerHTML = st.map(([l, v, rec]) => `<div class="${rec ? 'record' : ''}"><span>${l}</span><b>${v}</b></div>`).join('');
+    $('#modal-extra').innerHTML = extra;
     const box = $('#modal-actions');
     box.innerHTML = '';
     for (const a of actions) {
@@ -709,6 +796,410 @@
     });
   }
 
+  // ================================================================== MULTIJOUEUR
+  let mpBusy = false;
+  let mpPending = false;
+  let mpFails = 0;
+  let countdownTimer = null;
+
+  async function api(path, body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const res = await fetch(API + '/api' + path, {
+        method: body ? 'POST' : 'GET',
+        // text/plain évite la requête CORS préalable
+        headers: body ? { 'Content-Type': 'text/plain;charset=UTF-8' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const e = new Error(data.error || 'Erreur du serveur.');
+        e.status = res.status;
+        throw e;
+      }
+      return data;
+    } catch (e) {
+      if (e.status) throw e;
+      const err = new Error('Serveur injoignable. Vérifiez votre connexion et réessayez.');
+      err.status = 0;
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  let serverAwake = false;
+  async function wakeServer() {
+    if (serverAwake) return;
+    const el = $('#server-status');
+    const slow = setTimeout(() => {
+      el.hidden = false;
+      el.className = 'server-status';
+      el.textContent = 'Connexion au serveur… (au premier lancement, cela peut prendre jusqu’à une minute)';
+    }, 1200);
+    try {
+      await api('/health');
+      serverAwake = true;
+      el.hidden = true;
+    } catch (e) {
+      el.hidden = false;
+      el.className = 'server-status bad';
+      el.textContent = 'Serveur multijoueur injoignable pour le moment. Réessayez dans un instant.';
+    } finally {
+      clearTimeout(slow);
+    }
+  }
+
+  // ---------- formulaires
+  function renderCreateSheet() {
+    const c = ui.create;
+    $('#c-name').value = settings.pseudo || '';
+    $('#c-levels').innerHTML = chipsHtml(c.level, 'data-c-level');
+    $('#c-mistakes').innerHTML = MP_MISTAKES.map(([v, l]) =>
+      `<button data-c-mistakes="${v}" class="${c.mistakes === v ? 'active' : ''}" aria-label="${v ? v + ' erreurs' : 'Illimité'}">${l}</button>`).join('');
+    $('#c-toggles').innerHTML =
+      switchHtml('notes', 'Notes autorisées', 'Le mode crayon est disponible', c.notes, 'data-c-toggle') +
+      switchHtml('hints', 'Indices autorisés', '3 indices par joueur', c.hints, 'data-c-toggle');
+    $('#c-error').hidden = true;
+    $('#btn-create').disabled = false;
+    $('#btn-create').textContent = 'Créer la partie';
+  }
+
+  function renderJoinSheet() {
+    $('#j-name').value = settings.pseudo || '';
+    $('#j-code').value = '';
+    $('#j-error').hidden = true;
+    $('#btn-join').disabled = false;
+    $('#btn-join').textContent = 'Rejoindre';
+    setTimeout(() => $('#j-code').focus(), 300);
+  }
+
+  function formError(id, msg) {
+    const el = $(id);
+    el.textContent = msg;
+    el.hidden = !msg;
+  }
+
+  async function confirmLeaveCurrentForMp() {
+    if (game && game.status === 'playing') {
+      const ok = await confirmDialog(
+        'Partie en cours',
+        game.mp ? 'Vous allez quitter votre partie multijoueur actuelle.' : 'Votre partie solo en cours sera abandonnée au lancement de la partie multijoueur.',
+        'Continuer'
+      );
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  async function mpCreate() {
+    const name = $('#c-name').value.trim();
+    if (!name) return formError('#c-error', 'Choisissez un pseudo.');
+    if (!(await confirmLeaveCurrentForMp())) return;
+    if (game && game.mp) abandonCurrent();
+    const btn = $('#btn-create');
+    btn.disabled = true;
+    btn.textContent = 'Création…';
+    formError('#c-error', '');
+    try {
+      settings.pseudo = name; saveSettings();
+      const res = await api('/rooms', { name, ...ui.create });
+      mpEnterLobby(res);
+    } catch (e) {
+      formError('#c-error', e.message);
+      btn.disabled = false;
+      btn.textContent = 'Créer la partie';
+    }
+  }
+
+  async function mpJoin() {
+    const code = $('#j-code').value.replace(/\D/g, '');
+    const name = $('#j-name').value.trim();
+    if (code.length !== 4) return formError('#j-error', 'Le code contient 4 chiffres.');
+    if (!name) return formError('#j-error', 'Choisissez un pseudo.');
+    if (!(await confirmLeaveCurrentForMp())) return;
+    if (game && game.mp) abandonCurrent();
+    const btn = $('#btn-join');
+    btn.disabled = true;
+    btn.textContent = 'Connexion…';
+    formError('#j-error', '');
+    try {
+      settings.pseudo = name; saveSettings();
+      const res = await api(`/rooms/${code}/join`, { name });
+      mpEnterLobby(res);
+    } catch (e) {
+      formError('#j-error', e.message);
+      btn.disabled = false;
+      btn.textContent = 'Rejoindre';
+    }
+  }
+
+  function mpEnterLobby(res) {
+    mp = { code: res.code, playerId: res.playerId, token: res.token, ready: false, phase: 'lobby', room: res.room };
+    saveMp();
+    serverAwake = true;
+    closeSheet();
+    showScreen('lobby');
+  }
+
+  // ---------- salon
+  function rulesHtml(s) {
+    const mistakes = s.mistakes ? `${s.mistakes} erreur${s.mistakes > 1 ? 's' : ''} max` : 'Erreurs illimitées';
+    return `<span>${LEVEL[s.level].name}</span><span>${mistakes}</span>` +
+      `<span class="${s.notes ? '' : 'off'}">Notes</span><span class="${s.hints ? '' : 'off'}">Indices</span>`;
+  }
+
+  function renderLobby() {
+    if (!mp || !mp.room) return;
+    const r = mp.room;
+    $('#lobby-code').textContent = r.code;
+    $('#lobby-rules').innerHTML = rulesHtml(r.settings);
+    let html = '';
+    for (let k = 0; k < 4; k++) {
+      const p = r.players[k];
+      if (!p) { html += '<div class="player empty">En attente d’un joueur…</div>'; continue; }
+      const me = p.id === mp.playerId;
+      html += `<div class="player"><span class="dot" style="background:${p.color}"></span>
+        <span class="pname">${esc(p.name)}${p.id === r.host ? '<svg><use href="#i-crown"/></svg>' : ''}${me ? '<em>(vous)</em>' : ''}${p.online ? '' : '<em>hors ligne</em>'}</span>
+        <span class="state${p.ready ? ' ok' : ''}">${p.ready ? 'Prêt' : 'En attente'}</span></div>`;
+    }
+    $('#lobby-players').innerHTML = html;
+    const readyN = r.players.filter((p) => p.ready).length;
+    $('#lobby-hint').textContent = r.players.length < 2
+      ? 'Partagez le code : la partie démarre dès qu’au moins 2 joueurs sont prêts.'
+      : `${readyN} / ${r.players.length} prêts — la partie démarre quand tout le monde est prêt.`;
+    const btn = $('#btn-ready');
+    btn.textContent = mp.ready ? 'Je ne suis plus prêt' : 'Je suis prêt';
+    btn.classList.toggle('btn-primary', !mp.ready);
+  }
+
+  function mpToggleReady() {
+    if (!mp || mp.phase !== 'lobby') return;
+    mp.ready = !mp.ready;
+    saveMp();
+    const me = mp.room && mp.room.players.find((p) => p.id === mp.playerId);
+    if (me) me.ready = mp.ready;
+    renderLobby();
+    haptic('light');
+    mpTick(true);
+  }
+
+  async function mpShare() {
+    if (!mp) return;
+    const text = `Rejoins ma partie de sudoku sur Neuf avec le code ${mp.code} !`;
+    try {
+      if (navigator.share) return await navigator.share({ title: 'Neuf — Sudoku', text, url: SHARE_URL });
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try {
+      await navigator.clipboard.writeText(`${text} ${SHARE_URL}`);
+      toast('Invitation copiée');
+    } catch { toast(`Code : ${mp.code}`); }
+  }
+
+  async function mpLeaveLobby() {
+    if (!mp) return showScreen('multi');
+    const ok = await confirmDialog('Quitter la partie ?', 'Vous quitterez le salon. Vous pourrez le rejoindre à nouveau avec le code tant que la partie n’a pas commencé.', 'Quitter');
+    if (!ok) return;
+    mpQuit();
+    showScreen('multi');
+  }
+
+  /** Quitte la session multijoueur (sans bloquer l'interface). */
+  function mpQuit() {
+    if (!mp) return;
+    const { code, playerId, token } = mp;
+    api(`/rooms/${code}/leave`, { playerId, token }).catch(() => {});
+    mp = null;
+    saveMp();
+    stopCountdown();
+    renderMpBars();
+  }
+
+  function mpLost(msg) {
+    const wasLobby = mp && mp.phase === 'lobby';
+    mp = null;
+    saveMp();
+    stopCountdown();
+    renderMpBars();
+    if (wasLobby && ui.screen === 'lobby') showScreen('multi');
+    toast(msg);
+  }
+
+  // ---------- synchronisation (toutes les secondes)
+  async function mpTick(force) {
+    if (!mp || mp.phase === 'done') return;
+    if (mpBusy) { if (force) mpPending = true; return; }
+    mpBusy = true;
+    const code = mp.code;
+    try {
+      const body = { playerId: mp.playerId, token: mp.token };
+      if (mp.phase === 'lobby') body.ready = mp.ready;
+      if (mp.phase === 'game' && game && game.mp && game.mp.code === code) {
+        body.progress = progressPct();
+        body.mistakes = game.mistakes;
+        body.status = game.status === 'won' ? 'won' : game.status === 'lost' ? 'lost' : 'playing';
+      }
+      const res = await api(`/rooms/${code}/sync`, body);
+      if (!mp || mp.code !== code) return;
+      mpFails = 0;
+      mp.room = res.room;
+      onRoom();
+    } catch (e) {
+      if (!mp || mp.code !== code) return;
+      if (e.status === 404 || e.status === 403) {
+        mpLost(mp.phase === 'lobby' ? 'Cette partie n’existe plus.' : 'La partie multijoueur a été fermée.');
+      } else if (++mpFails === 5) {
+        toast('Connexion au serveur perdue… nouvelle tentative');
+      }
+    } finally {
+      mpBusy = false;
+      if (mpPending) { mpPending = false; mpTick(); }
+    }
+  }
+
+  function onRoom() {
+    const r = mp.room;
+    if (mp.phase === 'lobby') {
+      if (r.status === 'lobby') {
+        // le serveur fait foi pour l'état « prêt »
+        const me = r.players.find((p) => p.id === mp.playerId);
+        if (me && me.ready !== mp.ready && !mpPending) mp.ready = me.ready;
+        if (ui.screen === 'lobby') renderLobby();
+      } else if (r.status === 'playing') {
+        startCountdown((r.startsIn || 0) * 1000);
+      } else {
+        mpLost('Cette partie est déjà terminée.');
+        return;
+      }
+    } else if (mp.phase === 'game') {
+      renderMpBars();
+      refreshMpResults();
+      if (r.status === 'finished') {
+        mp.phase = 'done';
+        refreshMpResults();
+      }
+    }
+    saveMp();
+  }
+
+  function startCountdown(ms) {
+    if (countdownTimer) return;
+    mp.phase = 'countdown';
+    const end = Date.now() + ms;
+    const box = $('#countdown'), num = $('#countdown-num');
+    let last = null;
+    const step = () => {
+      const left = end - Date.now();
+      if (left <= 0) { stopCountdown(); return mpStartGame(); }
+      const n = Math.ceil(left / 1000);
+      if (n !== last) {
+        last = n;
+        num.textContent = n;
+        num.style.animation = 'none'; void num.offsetWidth; num.style.animation = 'pop .5s ease';
+        haptic('light');
+      }
+    };
+    if (ms > 0) { box.hidden = false; step(); countdownTimer = setInterval(step, 100); }
+    else mpStartGame();
+  }
+  function stopCountdown() {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+    $('#countdown').hidden = true;
+  }
+
+  function mpStartGame() {
+    if (!mp || !mp.room) return;
+    const r = mp.room;
+    if (game && !game.mp && game.status === 'playing') { lstats(game.level).streak = 0; store.set('stats', stats); }
+    game = createGame(r.puzzle.level, r.puzzle.index, {
+      code: r.code, mistakes: r.settings.mistakes, notes: r.settings.notes, hints: r.settings.hints,
+    });
+    mp.phase = 'game';
+    saveMp();
+    saveGame();
+    closeSheet();
+    closeModal();
+    openGame();
+    haptic('success');
+    mpTick(true);
+  }
+
+  // ---------- en partie
+  function statusLabel(p) {
+    if (p.status === 'won') return p.rank ? `${ordinal(p.rank)} · ${fmtTime(p.time)}` : 'Terminé';
+    if (p.status === 'lost') return 'Éliminé';
+    if (p.status === 'left') return 'A quitté';
+    return `${p.progress} %`;
+  }
+
+  function livePlayers() {
+    if (!inMpGame() || !mp.room) return [];
+    const myPct = progressPct();
+    return mp.room.players.map((p) => p.id === mp.playerId
+      ? { ...p, progress: game.status === 'won' ? 100 : myPct, status: game.status === 'playing' ? (p.status === 'won' ? 'won' : 'playing') : p.status === 'playing' ? game.status : p.status, me: true }
+      : p);
+  }
+
+  function renderMpBars() {
+    const box = $('#mp-bars');
+    const players = livePlayers();
+    const layout = $('#game-layout');
+    if (!players.length) {
+      box.hidden = true;
+      layout.style.setProperty('--mp-h', '0px');
+      return;
+    }
+    box.hidden = false;
+    layout.style.setProperty('--mp-h', `${players.length * 21 + 8}px`);
+    box.innerHTML = players.map((p) => {
+      const out = p.status === 'lost' || p.status === 'left';
+      const pct = p.status === 'won' ? 100 : p.progress;
+      const label = p.status === 'won' ? (p.rank ? ordinal(p.rank) : '✓') : out ? (p.status === 'lost' ? '✕' : '—') : `${pct}%`;
+      return `<div class="mp-bar${p.me ? ' me' : ''}${out ? ' out' : ''}" title="${esc(p.name)}">
+        <span class="n" style="color:${p.color}">${esc(p.me ? 'Vous' : p.name)}</span>
+        <div class="t"><i style="width:${pct}%;background:${p.color}"></i></div>
+        <b style="color:${p.color}">${label}</b></div>`;
+    }).join('');
+  }
+
+  function resultsHtml() {
+    const order = { won: 0, playing: 1, lost: 2, left: 3 };
+    const players = livePlayers().slice().sort((a, b) =>
+      (order[a.status] ?? 1) - (order[b.status] ?? 1) || (a.rank || 0) - (b.rank || 0) || b.progress - a.progress);
+    return '<div class="results">' + players.map((p) =>
+      `<div class="result${p.rank === 1 ? ' first' : ''}"><span class="dot" style="background:${p.color}"></span>
+        <span class="pname">${esc(p.name)} ${p.me ? '<em>(vous)</em>' : ''}</span>
+        <span class="rs">${statusLabel(p)}</span></div>`).join('') + '</div>';
+  }
+
+  function refreshMpResults() {
+    const el = $('#mp-results');
+    if (el) el.innerHTML = resultsHtml();
+  }
+
+  function showMpResults() {
+    if (!game || !game.mp) return;
+    const won = game.status === 'won';
+    const me = mp && mp.room && mp.room.players.find((p) => p.id === mp.playerId);
+    const rank = me && me.rank;
+    showModal({
+      art: won ? '<div class="ring"><svg><use href="#i-check"/></svg></div>' : '<div class="ring bad"><svg><use href="#i-close"/></svg></div>',
+      title: won ? (rank === 1 ? 'Victoire !' : 'Grille terminée !') : 'Éliminé',
+      text: won
+        ? (rank ? `Vous terminez ${ordinal(rank)} en ${fmtTime(game.elapsed)}.` : `Terminé en ${fmtTime(game.elapsed)}.`)
+        : `Vous avez atteint ${mistakeCap()} erreur${mistakeCap() > 1 ? 's' : ''}. Suivez la fin de la partie :`,
+      extra: `<div id="mp-results">${mp ? resultsHtml() : ''}</div>`,
+      actions: [
+        { label: 'Retour à l’accueil', primary: true, onClick: () => { closeModal(); mpQuit(); showScreen('home'); } },
+        { label: 'Voir la grille', ghost: true, onClick: () => closeModal() },
+      ],
+    });
+  }
+
   // ------------------------------------------------------------------ événements
   const actions = {
     'continue': () => game && openGame(),
@@ -716,12 +1207,20 @@
     'settings': () => openSheet('sheet-settings'),
     'close-sheet': () => closeSheet(),
     'home': () => showScreen('home'),
+    'theme-menu': () => toggleThemeMenu(),
     'undo': undo,
     'erase': erase,
     'notes': toggleNotes,
     'hint': hint,
     'pause': () => setPaused(!ui.paused),
     'resume': () => setPaused(false),
+    'mp-open-create': () => openSheet('sheet-create'),
+    'mp-open-join': () => openSheet('sheet-join'),
+    'mp-create': mpCreate,
+    'mp-join': mpJoin,
+    'mp-ready': mpToggleReady,
+    'mp-share': mpShare,
+    'mp-leave': mpLeaveLobby,
     'restart': async () => {
       closeSheet();
       if (game && game.status === 'playing' && game.history.length) {
@@ -740,6 +1239,15 @@
 
   document.addEventListener('click', (e) => {
     const t = e.target;
+    if (!$('#theme-menu').hidden && !t.closest('.theme-wrap')) toggleThemeMenu(false);
+    const th = t.closest('[data-theme]');
+    if (th && th.closest('#theme-menu')) {
+      settings.theme = th.dataset.theme;
+      saveSettings();
+      applyTheme();
+      toggleThemeMenu(false);
+      return;
+    }
     const act = t.closest('[data-action]');
     if (act && actions[act.dataset.action]) return actions[act.dataset.action]();
     const digit = t.closest('[data-digit]');
@@ -750,13 +1258,22 @@
     if (tile) return startGame(tile.dataset.level, +tile.dataset.index);
     const nw = t.closest('[data-new]');
     if (nw) { closeSheet(); return startGame(nw.dataset.new, nextIndex(nw.dataset.new)); }
-    const th = t.closest('[data-theme]');
-    if (th) { settings.theme = th.dataset.theme; store.set('settings', settings); applyTheme(); return renderSettings(); }
+    const cl = t.closest('[data-c-level]');
+    if (cl) { ui.create.level = cl.dataset.cLevel; return renderCreateOptions(); }
+    const cm = t.closest('[data-c-mistakes]');
+    if (cm) { ui.create.mistakes = +cm.dataset.cMistakes; return renderCreateOptions(); }
+    const ct = t.closest('[data-c-toggle]');
+    if (ct) {
+      const k = ct.dataset.cToggle;
+      ui.create[k] = !ui.create[k];
+      ct.setAttribute('aria-checked', String(ui.create[k]));
+      return;
+    }
     const sw = t.closest('[data-setting]');
     if (sw) {
       const k = sw.dataset.setting;
       settings[k] = !settings[k];
-      store.set('settings', settings);
+      saveSettings();
       sw.setAttribute('aria-checked', String(settings[k]));
       if (game) { cellCache.fill(''); renderBoard(); renderNumpad(); renderInfo(); }
       return;
@@ -764,9 +1281,29 @@
     if (t.id === 'scrim') closeSheet();
   });
 
+  function renderCreateOptions() {
+    const c = ui.create;
+    for (const b of document.querySelectorAll('[data-c-level]')) b.classList.toggle('active', b.dataset.cLevel === c.level);
+    for (const b of document.querySelectorAll('[data-c-mistakes]')) b.classList.toggle('active', +b.dataset.cMistakes === c.mistakes);
+  }
+
+  $('#j-code').addEventListener('input', (e) => {
+    const v = e.target.value.replace(/\D/g, '').slice(0, 4);
+    if (v !== e.target.value) e.target.value = v;
+    if (v.length === 4 && !$('#j-name').value.trim()) $('#j-name').focus();
+  });
+
   document.addEventListener('keydown', (e) => {
     if (ui.modal) return;
-    if (ui.sheet) { if (e.key === 'Escape') closeSheet(); return; }
+    if (e.key === 'Escape' && !$('#theme-menu').hidden) return toggleThemeMenu(false);
+    if (ui.sheet) {
+      if (e.key === 'Escape') closeSheet();
+      if (e.key === 'Enter') {
+        if (ui.sheet === 'sheet-create') { e.preventDefault(); mpCreate(); }
+        if (ui.sheet === 'sheet-join') { e.preventDefault(); mpJoin(); }
+      }
+      return;
+    }
     if (ui.screen !== 'game' || !game) return;
     const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (m || /^[1-9]$/.test(e.key)) {
@@ -790,28 +1327,37 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && ui.screen === 'game' && game && game.status === 'playing') {
+    if (document.hidden && ui.screen === 'game' && game && game.status === 'playing' && !game.mp) {
       ui.paused = true;
       renderPause();
       saveGame();
     }
+    if (!document.hidden) mpTick(true);
   });
   window.addEventListener('pagehide', saveGame);
 
-  // chrono
+  // chrono (en multijoueur il continue même hors de l'écran de jeu)
   setInterval(() => {
-    if (ui.screen === 'game' && playable() && !ui.sheet && !document.hidden) {
+    if (!game || game.status !== 'playing' || ui.paused) return;
+    const running = game.mp ? inMpGame() && !document.hidden : ui.screen === 'game' && !ui.modal && !ui.sheet && !document.hidden;
+    if (running) {
       game.elapsed++;
-      renderTime();
+      if (ui.screen === 'game') renderTime();
       if (game.elapsed % 5 === 0) saveGame();
     }
   }, 1000);
+  // synchronisation multijoueur
+  setInterval(() => mpTick(), 1000);
 
   // ------------------------------------------------------------------ démarrage
   applyTheme();
   buildBoard();
   buildNumpad();
-  showScreen('home');
+  if (mp && mp.phase === 'countdown') mp.phase = 'lobby';
+  if (mp && mp.phase !== 'lobby' && !(game && game.mp && game.mp.code === mp.code)) { mp = null; saveMp(); }
+  if (mp && mp.phase === 'lobby') showScreen('lobby');
+  else showScreen('home');
+  if (mp) mpTick(true);
 
   const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !native) {
