@@ -99,7 +99,11 @@
         <button class="icon-btn" data-action="settings" aria-label="Réglages"><svg><use href="#i-sliders"/></svg></button>
       </header>
       <div class="scroll">
-        <p class="level-desc">Jusqu’à 4 joueurs sur la même grille. Chacun voit la progression des autres en direct.</p>
+        <div class="seg mp-mode" role="radiogroup" aria-label="Type de partie">
+          <button data-mp-mode="online" class="active">En ligne</button>
+          <button data-mp-mode="local">À proximité</button>
+        </div>
+        <p class="level-desc" id="mp-desc">Jusqu’à 4 joueurs sur la même grille. Chacun voit la progression des autres en direct.</p>
         <div class="mp-cards">
           <button class="mp-card" data-action="mp-open-create">
             <span class="mp-card-ic"><svg><use href="#i-plus"/></svg></span>
@@ -118,14 +122,14 @@
     <section id="screen-lobby" class="screen" aria-label="Salon multijoueur">
       <header class="topbar">
         <button class="icon-btn" data-action="mp-leave" aria-label="Quitter le salon"><svg><use href="#i-back"/></svg></button>
-        <div class="game-title"><strong>Salon</strong><span>Multijoueur</span></div>
+        <div class="game-title"><strong>Salon</strong><span id="lobby-mode">Multijoueur</span></div>
         <span></span>
       </header>
       <div class="scroll lobby">
         <div class="code-card">
-          <span>Code de la partie</span>
+          <span id="lobby-code-label">Code de la partie</span>
           <div class="code" id="lobby-code">····</div>
-          <button class="share-btn" data-action="mp-share"><svg><use href="#i-share"/></svg>Partager le code</button>
+          <button class="share-btn" id="btn-share" data-action="mp-share"><svg><use href="#i-share"/></svg>Partager le code</button>
         </div>
         <div class="rules" id="lobby-rules"></div>
         <h3 class="list-title">Joueurs</h3>
@@ -168,7 +172,8 @@
             <div class="board" id="board" role="grid" aria-label="Grille de sudoku"></div>
             <div class="pause-overlay" id="pause-overlay" hidden>
               <button class="play-big" data-action="resume" aria-label="Reprendre"><svg><use href="#i-play"/></svg></button>
-              <p>Partie en pause</p>
+              <p id="pause-text">Partie en pause</p>
+              <small id="pause-sub" hidden></small>
             </div>
           </div>
         </div>
@@ -219,7 +224,7 @@
     <div class="sheet" id="sheet-create" hidden role="dialog" aria-label="Créer une partie multijoueur">
       <div class="sheet-grip"></div>
       <div class="sheet-head">
-        <h3>Créer une partie</h3>
+        <h3 id="create-title">Créer une partie</h3>
         <button class="icon-btn" data-action="close-sheet" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
       </div>
       <div class="sheet-scroll form">
@@ -237,7 +242,7 @@
     <div class="sheet" id="sheet-join" hidden role="dialog" aria-label="Rejoindre une partie">
       <div class="sheet-grip"></div>
       <div class="sheet-head">
-        <h3>Rejoindre une partie</h3>
+        <h3 id="join-title">Rejoindre une partie</h3>
         <button class="icon-btn" data-action="close-sheet" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
       </div>
       <div class="sheet-scroll form">
@@ -247,6 +252,7 @@
         <label class="field"><span>Votre pseudo</span>
           <input id="j-name" type="text" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Ex. Camille">
         </label>
+        <p class="form-help" id="join-help" hidden>Restez près de l’hôte, Bluetooth et Wi-Fi activés. La recherche peut prendre quelques secondes.</p>
         <p class="form-error" id="j-error" hidden></p>
         <button class="btn btn-primary" data-action="mp-join" id="btn-join">Rejoindre</button>
       </div>
@@ -261,7 +267,8 @@
       <div class="sheet-scroll">
         <div class="settings" id="settings-list"></div>
         <button class="btn btn-ghost restart-btn" data-action="restart" id="btn-restart">Recommencer cette grille</button>
-        <p class="about">Neuf · Sudoku — v1.1 · 100 grilles à solution unique</p>
+        <a class="about-link" href="confidentialite.html">Politique de confidentialité</a>
+        <p class="about">Neuf · Sudoku — v1.0 · 100 grilles à solution unique</p>
       </div>
     </div>
 

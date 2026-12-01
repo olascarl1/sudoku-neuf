@@ -9,7 +9,7 @@ API (JSON, CORS ouvert) :
   GET  /api/health
   POST /api/rooms                      {name, level, mistakes, notes, hints}  -> crée une partie
   POST /api/rooms/<code>/join          {name}                                 -> rejoint une partie
-  POST /api/rooms/<code>/sync          {playerId, token, ready?, progress?, mistakes?, status?}
+  POST /api/rooms/<code>/sync          {playerId, token, ready?, progress?, mistakes?, status?, pause?}
   POST /api/rooms/<code>/leave         {playerId, token}
 
 En local, le serveur sert aussi le dossier www/ :  python3 server.py  puis http://localhost:8090
@@ -38,6 +38,7 @@ COUNTDOWN = 3.5        # secondes entre « tout le monde est prêt » et le dép
 LOBBY_TIMEOUT = 20     # joueur retiré du salon s'il ne donne plus signe de vie
 ONLINE_WINDOW = 12     # « hors ligne » au-delà
 GAME_TIMEOUT = 90      # joueur considéré parti en cours de partie
+PAUSE_TIMEOUT = 30     # pause levée si son auteur ne donne plus signe de vie
 ROOM_TTL = 3 * 3600
 
 rooms = {}
@@ -79,11 +80,27 @@ def public_room(room, now):
     starts_in = None
     if room["startAt"] is not None:
         starts_in = round(max(0.0, room["startAt"] - now), 2)
+    pause = room.get("pause")
     return {
         "code": room["code"], "status": room["status"], "host": room["host"],
         "settings": room["settings"], "puzzle": room["puzzle"],
         "startsIn": starts_in, "players": players,
+        "paused": {"by": pause["by"], "name": pause["name"]} if pause else None,
     }
+
+
+def game_time(room, now):
+    """Temps de jeu écoulé depuis le départ, pauses déduites."""
+    t = now - room["startAt"] - room.get("pausedTotal", 0.0)
+    if room.get("pause"):
+        t -= now - room["pause"]["at"]
+    return max(0, round(t))
+
+
+def resume(room, now):
+    if room.get("pause"):
+        room["pausedTotal"] = room.get("pausedTotal", 0.0) + now - room["pause"]["at"]
+        room["pause"] = None
 
 
 def get_room(code):
@@ -117,9 +134,10 @@ def maybe_start(room, now):
             p["status"] = "playing"
 
 
-def maybe_finish(room):
+def maybe_finish(room, now=None):
     if room["status"] == "playing" and all(p["status"] in ("won", "lost", "left") for p in room["players"]):
         room["status"] = "finished"
+        resume(room, now or time.time())
 
 
 def housekeeping(now):
@@ -137,7 +155,13 @@ def housekeeping(now):
             for p in room["players"]:
                 if p["status"] == "playing" and now - p["seen"] > GAME_TIMEOUT:
                     p["status"] = "left"
-            maybe_finish(room)
+            # une pause dont l'auteur a disparu ou a fini est levée automatiquement
+            pause = room.get("pause")
+            if pause:
+                by = next((q for q in room["players"] if q["id"] == pause["by"]), None)
+                if not by or by["status"] != "playing" or now - by["seen"] > PAUSE_TIMEOUT:
+                    resume(room, now)
+            maybe_finish(room, now)
         if now - room["updated"] > ROOM_TTL or all(now - p["seen"] > 600 for p in room["players"]):
             rooms.pop(code, None)
 
@@ -166,7 +190,7 @@ def create_room(body, now):
         "settings": {"level": level, "mistakes": mistakes,
                      "notes": bool(body.get("notes", True)), "hints": bool(body.get("hints", True))},
         "puzzle": {"level": level, "index": random.randrange(PUZZLES_PER_LEVEL)},
-        "startAt": None, "players": [host],
+        "startAt": None, "players": [host], "pause": None, "pausedTotal": 0.0,
     }
     return {"code": code, "playerId": host["id"], "token": host["token"], "room": public_room(rooms[code], now)}
 
@@ -200,14 +224,19 @@ def sync_room(code, body, now):
             p["mistakes"] = max(0, int(body.get("mistakes", p["mistakes"])))
         except (TypeError, ValueError):
             pass
+        if "pause" in body:
+            if body["pause"] and not room.get("pause"):
+                room["pause"] = {"by": p["id"], "name": p["name"], "at": now}
+            elif not body["pause"] and room.get("pause"):
+                resume(room, now)
         status = body.get("status")
         if status in ("won", "lost"):
             p["status"] = status
-            p["time"] = round(now - room["startAt"])
+            p["time"] = game_time(room, now)
             if status == "won":
                 p["progress"] = 100
                 p["rank"] = 1 + sum(1 for q in room["players"] if q["rank"])
-        maybe_finish(room)
+        maybe_finish(room, now)
     return {"room": public_room(room, now)}
 
 

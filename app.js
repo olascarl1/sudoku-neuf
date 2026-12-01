@@ -78,7 +78,7 @@
   let mp = store.get('mp', null); // session multijoueur : { code, playerId, token, ready, phase, room }
 
   const ui = { screen: 'home', levelsTab: 'facile', statsTab: 'facile', paused: false, sheet: null, modal: false,
-    create: { level: 'moyen', mistakes: 3, notes: true, hints: true } };
+    create: { level: 'moyen', mistakes: 3, notes: true, hints: true }, mpMode: 'online' };
 
   const saveGame = () => store.set('game', game);
   const saveMp = () => store.set('mp', mp);
@@ -243,7 +243,7 @@
   }
 
   function openGame() {
-    ui.paused = false;
+    ui.paused = !!(inMpGame() && mp.room && mp.room.paused && game.status === 'playing');
     showScreen('game');
     renderGame();
   }
@@ -376,9 +376,12 @@
 
   function setPaused(p) {
     if (!game || game.status !== 'playing') return;
+    const multi = inMpGame();
+    if (multi) mp.pauseReq = p; // envoyé au serveur / à l'hôte : la pause s'applique à tous
     ui.paused = p;
     renderPause();
     saveGame();
+    if (multi) mpTick(true);
   }
 
   function afterChange() {
@@ -628,6 +631,15 @@
     $('#pause-overlay').hidden = !paused;
     $('#board').style.visibility = paused ? 'hidden' : '';
     $('.pause-btn use').setAttribute('href', paused ? '#i-play' : '#i-pause');
+    let text = 'Partie en pause', sub = '';
+    if (paused && inMpGame()) {
+      const by = mp.room && mp.room.paused;
+      text = by && by.by !== mp.playerId ? `${by.name} a mis la partie en pause` : 'Vous avez mis la partie en pause';
+      sub = 'La partie est en pause pour tous les joueurs. Chacun peut la relancer.';
+    }
+    $('#pause-text').textContent = text;
+    $('#pause-sub').textContent = sub;
+    $('#pause-sub').hidden = !sub;
   }
 
   function renderGame() {
@@ -736,7 +748,7 @@
     if (name === 'home') renderHome();
     if (name === 'levels') renderLevels();
     if (name === 'stats') renderStats();
-    if (name === 'multi') wakeServer();
+    if (name === 'multi') renderMulti();
     if (name === 'lobby') renderLobby();
     if (name !== 'game') saveGame();
   }
@@ -831,11 +843,317 @@
     }
   }
 
+  // ================================================================== MULTIJOUEUR LOCAL (sans Internet)
+  // L'hôte fait tourner la partie sur son téléphone (même logique que server.py) ;
+  // les invités lui envoient leurs requêtes via Multipeer Connectivity (Bluetooth / Wi-Fi direct).
+
+  /** Moteur de partie : portage JavaScript de server.py. */
+  function createRoomEngine() {
+    const COLORS = ['#f26b38', '#3b82f6', '#e5b000', '#b14fe0'];
+    const LVLS = LEVELS.map((l) => l.key);
+    const rooms = {};
+    const now = () => Date.now() / 1000;
+    const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const fail = (status, message) => { const e = new Error(message); e.status = status; throw e; };
+    const cleanName = (v) => {
+      const n = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+      if (!n) fail(400, 'Choisissez un pseudo.');
+      return n;
+    };
+    const newPlayer = (name, slot, t) => ({ id: hex(6), token: hex(16), name, slot, color: COLORS[slot],
+      ready: false, progress: 0, mistakes: 0, status: 'lobby', time: null, rank: null, seen: t });
+    const pub = (room, t) => ({
+      code: room.code, status: room.status, host: room.host, settings: room.settings, puzzle: room.puzzle,
+      startsIn: room.startAt == null ? null : Math.max(0, Math.round((room.startAt - t) * 100) / 100),
+      players: room.players.slice().sort((a, b) => a.slot - b.slot).map((p) => ({
+        id: p.id, name: p.name, color: p.color, ready: p.ready, progress: p.progress, mistakes: p.mistakes,
+        status: p.status, time: p.time, rank: p.rank, online: t - p.seen < 12 })),
+      paused: room.pause ? { by: room.pause.by, name: room.pause.name } : null,
+    });
+    const gameTime = (room, t) => Math.max(0, Math.round(t - room.startAt - room.pausedTotal - (room.pause ? t - room.pause.at : 0)));
+    const resume = (room, t) => {
+      if (room.pause) { room.pausedTotal += t - room.pause.at; room.pause = null; }
+    };
+    const getRoom = (code) => rooms[code] || fail(404, 'Aucune partie avec ce code.');
+    const auth = (room, b) => room.players.find((p) => p.id === b.playerId && p.token === b.token) || fail(403, 'Vous ne faites plus partie de cette partie.');
+    const removePlayer = (room, p) => {
+      room.players.splice(room.players.indexOf(p), 1);
+      if (room.host === p.id && room.players.length) room.host = room.players.reduce((a, b) => (a.slot < b.slot ? a : b)).id;
+    };
+    const maybeStart = (room, t) => {
+      if (room.status !== 'lobby' || room.players.length < 2 || !room.players.every((p) => p.ready)) return;
+      room.status = 'playing';
+      room.startAt = t + 3.5;
+      room.players.forEach((p) => (p.status = 'playing'));
+    };
+    const maybeFinish = (room, t = now()) => {
+      if (room.status === 'playing' && room.players.every((p) => ['won', 'lost', 'left'].includes(p.status))) {
+        room.status = 'finished';
+        resume(room, t);
+      }
+    };
+    const housekeeping = (t) => {
+      for (const room of Object.values(rooms)) {
+        if (room.status === 'lobby') {
+          // l'hôte n'est jamais retiré : c'est son téléphone qui héberge la partie
+          for (const p of room.players.slice()) if (p.slot !== 0 && t - p.seen > 20) removePlayer(room, p);
+          maybeStart(room, t);
+        } else if (room.status === 'playing') {
+          for (const p of room.players) if (p.status === 'playing' && t - p.seen > 90) p.status = 'left';
+          if (room.pause) {
+            const by = room.players.find((q) => q.id === room.pause.by);
+            if (!by || by.status !== 'playing' || t - by.seen > 30) resume(room, t);
+          }
+          maybeFinish(room, t);
+        }
+      }
+    };
+    const routes = [
+      [/^\/rooms$/, (m, b, t) => {
+        const name = cleanName(b.name);
+        if (!LVLS.includes(b.level)) fail(400, 'Difficulté inconnue.');
+        const mistakes = [0, 1, 3, 5].includes(+b.mistakes) ? +b.mistakes : 3;
+        let code;
+        do { code = String(1000 + Math.floor(Math.random() * 9000)); } while (rooms[code]);
+        const host = newPlayer(name, 0, t);
+        rooms[code] = { code, status: 'lobby', host: host.id, startAt: null, players: [host], pause: null, pausedTotal: 0,
+          settings: { level: b.level, mistakes, notes: b.notes !== false, hints: b.hints !== false },
+          puzzle: { level: b.level, index: Math.floor(Math.random() * puzzleCount(b.level)) } };
+        return { code, playerId: host.id, token: host.token, room: pub(rooms[code], t) };
+      }],
+      [/^\/rooms\/(\d{4})\/join$/, (m, b, t) => {
+        const room = getRoom(m[1]);
+        const name = cleanName(b.name);
+        if (room.status !== 'lobby') fail(409, 'Cette partie a déjà commencé.');
+        if (room.players.length >= 4) fail(409, 'Cette partie est complète (4 joueurs maximum).');
+        const used = new Set(room.players.map((p) => p.slot));
+        const slot = [0, 1, 2, 3].find((s) => !used.has(s));
+        const p = newPlayer(name, slot, t);
+        room.players.push(p);
+        return { code: room.code, playerId: p.id, token: p.token, room: pub(room, t) };
+      }],
+      [/^\/rooms\/(\d{4})\/sync$/, (m, b, t) => {
+        const room = getRoom(m[1]);
+        const p = auth(room, b);
+        p.seen = t;
+        if (room.status === 'lobby' && 'ready' in b) {
+          p.ready = !!b.ready;
+          maybeStart(room, t);
+        } else if (room.status === 'playing' && t >= room.startAt && p.status === 'playing') {
+          if (Number.isFinite(+b.progress)) p.progress = Math.max(0, Math.min(100, Math.floor(+b.progress)));
+          if (Number.isFinite(+b.mistakes)) p.mistakes = Math.max(0, Math.floor(+b.mistakes));
+          if ('pause' in b) {
+            if (b.pause && !room.pause) room.pause = { by: p.id, name: p.name, at: t };
+            else if (!b.pause && room.pause) resume(room, t);
+          }
+          if (b.status === 'won' || b.status === 'lost') {
+            p.status = b.status;
+            p.time = gameTime(room, t);
+            if (b.status === 'won') { p.progress = 100; p.rank = 1 + room.players.filter((q) => q.rank).length; }
+          }
+          maybeFinish(room, t);
+        }
+        return { room: pub(room, t) };
+      }],
+      [/^\/rooms\/(\d{4})\/leave$/, (m, b) => {
+        const room = rooms[m[1]];
+        if (!room) return { ok: true };
+        const p = auth(room, b);
+        if (room.status === 'lobby') removePlayer(room, p);
+        else if (room.status === 'playing' && p.status === 'playing') { p.status = 'left'; maybeFinish(room); }
+        return { ok: true };
+      }],
+    ];
+    return {
+      handle(path, body) {
+        const t = now();
+        try {
+          housekeeping(t);
+          for (const [re, fn] of routes) {
+            const m = re.exec(path);
+            if (m) return { status: 200, data: fn(m, body || {}, t) };
+          }
+          return { status: 404, data: { error: 'Introuvable.' } };
+        } catch (e) {
+          return { status: e.status || 500, data: { error: e.status ? e.message : 'Erreur interne.' } };
+        }
+      },
+    };
+  }
+
+  /** Simulation de Multipeer Connectivity entre onglets (tests dans le navigateur : ?nearby-mock). */
+  function createNearbyMock() {
+    const ch = new BroadcastChannel('neuf-nearby-mock');
+    const me = 'mock-' + Math.random().toString(36).slice(2, 8);
+    const handlers = { message: [], peerState: [] };
+    const emit = (ev, data) => handlers[ev].forEach((f) => f(data));
+    const peers = new Set();
+    let hosting = null, hostId = null, joining = null;
+    ch.onmessage = ({ data: m }) => {
+      if (m.to && m.to !== me) return;
+      if (m.t === 'browse' && hosting === m.code && peers.size < 3) {
+        peers.add(m.from);
+        ch.postMessage({ t: 'accept', to: m.from, from: me });
+        emit('peerState', { peerId: m.from, state: 'connected' });
+      } else if (m.t === 'accept' && joining) {
+        hostId = m.from;
+        joining.resolve({ hostId });
+        joining = null;
+        emit('peerState', { peerId: m.from, state: 'connected' });
+      } else if (m.t === 'data' && (peers.has(m.from) || m.from === hostId)) {
+        emit('message', { peerId: m.from, data: m.data });
+      } else if (m.t === 'bye' && (peers.has(m.from) || m.from === hostId)) {
+        peers.delete(m.from);
+        emit('peerState', { peerId: m.from, state: 'disconnected' });
+      }
+    };
+    return {
+      isAvailable: async () => ({ available: true }),
+      addListener: async (ev, fn) => { (handlers[ev] || []).push(fn); return { remove() {} }; },
+      startHosting: async ({ code }) => { hosting = code; },
+      join: ({ code, timeout = 20 }) => new Promise((resolve, reject) => {
+        joining = { resolve };
+        ch.postMessage({ t: 'browse', code, from: me });
+        setTimeout(() => { if (joining) { joining = null; reject(new Error('Aucune partie à proximité avec ce code.')); } }, timeout * 1000);
+      }),
+      send: async ({ to, data }) => {
+        const targets = to ? [to] : hostId ? [hostId] : [...peers];
+        if (!targets.length) throw new Error('Aucun appareil connecté.');
+        targets.forEach((t) => ch.postMessage({ t: 'data', to: t, from: me, data }));
+      },
+      stop: async () => { ch.postMessage({ t: 'bye', from: me }); hosting = null; hostId = null; peers.clear(); },
+    };
+  }
+
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const Nearby = (() => {
+    if (NATIVE) {
+      const C = window.Capacitor;
+      return (C.Plugins && C.Plugins.Nearby) || (C.registerPlugin ? C.registerPlugin('Nearby') : null);
+    }
+    if (/[?&]nearby-mock\b/.test(location.search) && 'BroadcastChannel' in window) return createNearbyMock();
+    return null;
+  })();
+  let nearbyOk = null; // null = pas encore vérifié
+
+  const local = { engine: null, isHost: false, hostId: null, pending: new Map(), seq: 0 };
+
+  async function nearbyAvailable() {
+    if (!Nearby) return false;
+    if (nearbyOk === null) {
+      try { nearbyOk = !!(await Nearby.isAvailable()).available; } catch { nearbyOk = false; }
+    }
+    return nearbyOk;
+  }
+
+  function nearbySend(data, to) {
+    return Nearby.send(to ? { to, data: JSON.stringify(data) } : { data: JSON.stringify(data) });
+  }
+
+  function onNearbyMessage({ peerId, data }) {
+    let msg;
+    try { msg = JSON.parse(data); } catch { return; }
+    if (local.isHost && local.engine && msg.t === 'req') {
+      const r = local.engine.handle(msg.path, msg.body);
+      nearbySend({ t: 'res', id: msg.id, status: r.status, data: r.data }, peerId).catch(() => {});
+      if (mp && mp.transport === 'local') mpTick(); // l'hôte se met à jour tout de suite
+    } else if (!local.isHost && msg.t === 'res') {
+      const p = local.pending.get(msg.id);
+      if (p) { local.pending.delete(msg.id); p(msg); }
+    } else if (!local.isHost && msg.t === 'bye' && mp && mp.transport === 'local') {
+      mpLost('L’hôte a fermé la partie.');
+    }
+  }
+
+  function onNearbyPeer({ peerId, state }) {
+    if (!local.isHost && peerId === local.hostId && state === 'disconnected' && mp && mp.transport === 'local' && mp.phase !== 'done') {
+      mpLost('Connexion perdue avec l’hôte de la partie.');
+    }
+  }
+
+  if (Nearby) {
+    try {
+      Nearby.addListener('message', onNearbyMessage);
+      Nearby.addListener('peerState', onNearbyPeer);
+    } catch { /* plugin absent */ }
+  }
+
+  /** Requête vers la partie locale : directe pour l'hôte, via Multipeer pour un invité. */
+  function localApi(path, body) {
+    if (local.isHost) {
+      if (!local.engine) return Promise.reject(Object.assign(new Error('Partie locale fermée.'), { status: 404 }));
+      const r = local.engine.handle(path, body);
+      if (r.status >= 400) return Promise.reject(Object.assign(new Error(r.data.error), { status: r.status }));
+      return Promise.resolve(r.data);
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++local.seq;
+      const timer = setTimeout(() => {
+        local.pending.delete(id);
+        reject(Object.assign(new Error('L’hôte ne répond pas.'), { status: 0 }));
+      }, 8000);
+      local.pending.set(id, (msg) => {
+        clearTimeout(timer);
+        if (msg.status >= 400) reject(Object.assign(new Error(msg.data && msg.data.error), { status: msg.status }));
+        else resolve(msg.data);
+      });
+      nearbySend({ t: 'req', id, path, body }).catch((e) => {
+        clearTimeout(timer);
+        local.pending.delete(id);
+        reject(Object.assign(new Error(e.message || 'Envoi impossible.'), { status: 0 }));
+      });
+    });
+  }
+
+  /** Ferme la session « à proximité ». Renvoie une promesse : attendez-la avant d'en ouvrir une autre. */
+  function localStop() {
+    if (!Nearby) return Promise.resolve();
+    const wasActive = local.isHost || local.hostId;
+    const sayBye = local.isHost;
+    local.engine = null;
+    local.isHost = false;
+    local.hostId = null;
+    local.pending.clear();
+    const prev = local.stopping || Promise.resolve();
+    local.stopping = prev.then(async () => {
+      if (sayBye) await nearbySend({ t: 'bye' }).catch(() => {});
+      if (wasActive) await new Promise((r) => setTimeout(r, 250)); // laisse partir les derniers messages
+      await Nearby.stop().catch(() => {});
+    });
+    return local.stopping;
+  }
+
+  const mpRequest = (path, body) => (mp && mp.transport === 'local' ? localApi(path, body) : api(path, body));
+
+
+  async function renderMulti() {
+    const localMode = ui.mpMode === 'local';
+    for (const b of document.querySelectorAll('[data-mp-mode]')) b.classList.toggle('active', b.dataset.mpMode === ui.mpMode);
+    $('#mp-desc').textContent = localMode
+      ? 'Sans Internet : les iPhone se connectent directement entre eux (Bluetooth et Wi-Fi). Idéal en avion — laissez le Bluetooth et le Wi-Fi activés, même en mode avion.'
+      : 'Jusqu’à 4 joueurs sur la même grille, où qu’ils soient. Chacun voit la progression des autres en direct.';
+    const st = $('#server-status');
+    if (localMode) {
+      const ok = await nearbyAvailable();
+      if (ui.mpMode !== 'local') return;
+      for (const c of document.querySelectorAll('.mp-card')) c.disabled = !ok;
+      st.hidden = ok;
+      st.className = 'server-status';
+      st.textContent = 'Le mode « À proximité » fonctionne dans l’app iPhone Neuf (pas dans le navigateur).';
+    } else {
+      for (const c of document.querySelectorAll('.mp-card')) c.disabled = false;
+      st.hidden = true;
+      wakeServer();
+    }
+  }
+
   let serverAwake = false;
   async function wakeServer() {
     if (serverAwake) return;
     const el = $('#server-status');
+    const online = () => ui.mpMode === 'online';
     const slow = setTimeout(() => {
+      if (!online()) return;
       el.hidden = false;
       el.className = 'server-status';
       el.textContent = 'Connexion au serveur… (au premier lancement, cela peut prendre jusqu’à une minute)';
@@ -843,8 +1161,9 @@
     try {
       await api('/health');
       serverAwake = true;
-      el.hidden = true;
+      if (online()) el.hidden = true;
     } catch (e) {
+      if (!online()) return;
       el.hidden = false;
       el.className = 'server-status bad';
       el.textContent = 'Serveur multijoueur injoignable pour le moment. Réessayez dans un instant.';
@@ -866,6 +1185,7 @@
     $('#c-error').hidden = true;
     $('#btn-create').disabled = false;
     $('#btn-create').textContent = 'Créer la partie';
+    $('#create-title').textContent = ui.mpMode === 'local' ? 'Partie à proximité' : 'Créer une partie';
   }
 
   function renderJoinSheet() {
@@ -874,6 +1194,8 @@
     $('#j-error').hidden = true;
     $('#btn-join').disabled = false;
     $('#btn-join').textContent = 'Rejoindre';
+    $('#join-title').textContent = ui.mpMode === 'local' ? 'Rejoindre à proximité' : 'Rejoindre une partie';
+    $('#join-help').hidden = ui.mpMode !== 'local';
     setTimeout(() => $('#j-code').focus(), 300);
   }
 
@@ -906,10 +1228,22 @@
     formError('#c-error', '');
     try {
       settings.pseudo = name; saveSettings();
-      const res = await api('/rooms', { name, ...ui.create });
-      mpEnterLobby(res);
+      if (ui.mpMode === 'local') {
+        if (!(await nearbyAvailable())) throw new Error('Le mode « À proximité » est disponible dans l’app iPhone.');
+        await localStop();
+        local.engine = createRoomEngine();
+        local.isHost = true;
+        const r = local.engine.handle('/rooms', { name, ...ui.create });
+        if (r.status >= 400) throw new Error(r.data.error);
+        await Nearby.startHosting({ code: r.data.code, displayName: name });
+        mpEnterLobby(r.data, 'local');
+      } else {
+        const res = await api('/rooms', { name, ...ui.create });
+        mpEnterLobby(res);
+      }
     } catch (e) {
-      formError('#c-error', e.message);
+      if (ui.mpMode === 'local' && !mp) localStop();
+      formError('#c-error', e.message || 'Impossible de créer la partie.');
       btn.disabled = false;
       btn.textContent = 'Créer la partie';
     }
@@ -928,19 +1262,32 @@
     formError('#j-error', '');
     try {
       settings.pseudo = name; saveSettings();
-      const res = await api(`/rooms/${code}/join`, { name });
-      mpEnterLobby(res);
+      if (ui.mpMode === 'local') {
+        if (!(await nearbyAvailable())) throw new Error('Le mode « À proximité » est disponible dans l’app iPhone.');
+        await localStop();
+        btn.textContent = 'Recherche de la partie…';
+        const { hostId } = await Nearby.join({ code, displayName: name, timeout: 25 });
+        local.isHost = false;
+        local.hostId = hostId;
+        btn.textContent = 'Connexion…';
+        const res = await localApi(`/rooms/${code}/join`, { name });
+        mpEnterLobby(res, 'local');
+      } else {
+        const res = await api(`/rooms/${code}/join`, { name });
+        mpEnterLobby(res);
+      }
     } catch (e) {
-      formError('#j-error', e.message);
+      if (ui.mpMode === 'local' && !mp) localStop();
+      formError('#j-error', e.message || 'Impossible de rejoindre la partie.');
       btn.disabled = false;
       btn.textContent = 'Rejoindre';
     }
   }
 
-  function mpEnterLobby(res) {
-    mp = { code: res.code, playerId: res.playerId, token: res.token, ready: false, phase: 'lobby', room: res.room };
+  function mpEnterLobby(res, transport = 'online') {
+    mp = { code: res.code, playerId: res.playerId, token: res.token, ready: false, phase: 'lobby', room: res.room, transport };
     saveMp();
-    serverAwake = true;
+    if (transport === 'online') serverAwake = true;
     closeSheet();
     showScreen('lobby');
   }
@@ -956,6 +1303,10 @@
     if (!mp || !mp.room) return;
     const r = mp.room;
     $('#lobby-code').textContent = r.code;
+    const isLocal = mp.transport === 'local';
+    $('#lobby-mode').textContent = isLocal ? 'À proximité · sans Internet' : 'En ligne';
+    $('#btn-share').hidden = isLocal;
+    $('#lobby-code-label').textContent = isLocal ? 'Code à donner aux joueurs à côté de vous' : 'Code de la partie';
     $('#lobby-rules').innerHTML = rulesHtml(r.settings);
     let html = '';
     for (let k = 0; k < 4; k++) {
@@ -1010,8 +1361,10 @@
   /** Quitte la session multijoueur (sans bloquer l'interface). */
   function mpQuit() {
     if (!mp) return;
-    const { code, playerId, token } = mp;
-    api(`/rooms/${code}/leave`, { playerId, token }).catch(() => {});
+    if (game && game.mp && game.mp.code === mp.code && mp.phase !== 'lobby' && game.status !== 'playing') recordMatch();
+    const { code, playerId, token, transport } = mp;
+    (transport === 'local' ? localApi : api)(`/rooms/${code}/leave`, { playerId, token }).catch(() => {});
+    if (transport === 'local') localStop();
     mp = null;
     saveMp();
     stopCountdown();
@@ -1020,6 +1373,7 @@
 
   function mpLost(msg) {
     const wasLobby = mp && mp.phase === 'lobby';
+    if (mp && mp.transport === 'local') localStop();
     mp = null;
     saveMp();
     stopCountdown();
@@ -1041,9 +1395,11 @@
         body.progress = progressPct();
         body.mistakes = game.mistakes;
         body.status = game.status === 'won' ? 'won' : game.status === 'lost' ? 'lost' : 'playing';
+        if (mp.pauseReq != null) body.pause = mp.pauseReq;
       }
-      const res = await api(`/rooms/${code}/sync`, body);
+      const res = await mpRequest(`/rooms/${code}/sync`, body);
       if (!mp || mp.code !== code) return;
+      if ('pause' in body && mp.pauseReq === body.pause) mp.pauseReq = null;
       mpFails = 0;
       mp.room = res.room;
       onRoom();
@@ -1075,10 +1431,20 @@
         return;
       }
     } else if (mp.phase === 'game') {
+      if (game && game.mp && game.status === 'playing' && mp.pauseReq == null) {
+        const remote = !!r.paused;
+        if (remote !== ui.paused) {
+          ui.paused = remote;
+          if (remote && r.paused.by !== mp.playerId) { toast(`${r.paused.name} a mis la partie en pause`); haptic('light'); }
+          else if (!remote) toast('La partie reprend');
+        }
+        renderPause();
+      }
       renderMpBars();
       refreshMpResults();
       if (r.status === 'finished') {
         mp.phase = 'done';
+        recordMatch();
         refreshMpResults();
       }
     }
@@ -1129,18 +1495,15 @@
   }
 
   // ---------- en partie
-  function statusLabel(p) {
-    if (p.status === 'won') return p.rank ? `${ordinal(p.rank)} · ${fmtTime(p.time)}` : 'Terminé';
-    if (p.status === 'lost') return 'Éliminé';
-    if (p.status === 'left') return 'A quitté';
-    return `${p.progress} %`;
-  }
-
   function livePlayers() {
     if (!inMpGame() || !mp.room) return [];
     const myPct = progressPct();
     return mp.room.players.map((p) => p.id === mp.playerId
-      ? { ...p, progress: game.status === 'won' ? 100 : myPct, status: game.status === 'playing' ? (p.status === 'won' ? 'won' : 'playing') : p.status === 'playing' ? game.status : p.status, me: true }
+      ? { ...p, me: true,
+          progress: game.status === 'won' ? 100 : myPct,
+          mistakes: game.mistakes,
+          status: game.status === 'playing' ? (p.status === 'won' ? 'won' : 'playing') : p.status === 'playing' ? game.status : p.status,
+          time: p.time != null ? p.time : game.status !== 'playing' ? game.elapsed : null }
       : p);
   }
 
@@ -1154,7 +1517,8 @@
       return;
     }
     box.hidden = false;
-    layout.style.setProperty('--mp-h', `${players.length * 21 + 8}px`);
+    const over = game.status !== 'playing';
+    layout.style.setProperty('--mp-h', `${players.length * 21 + 8 + (over ? 34 : 0)}px`);
     box.innerHTML = players.map((p) => {
       const out = p.status === 'lost' || p.status === 'left';
       const pct = p.status === 'won' ? 100 : p.progress;
@@ -1163,17 +1527,60 @@
         <span class="n" style="color:${p.color}">${esc(p.me ? 'Vous' : p.name)}</span>
         <div class="t"><i style="width:${pct}%;background:${p.color}"></i></div>
         <b style="color:${p.color}">${label}</b></div>`;
-    }).join('');
+    }).join('') + (over ? '<button class="lb-open" data-action="mp-results">Voir le classement</button>' : '');
   }
 
-  function resultsHtml() {
+  function rankedPlayers() {
     const order = { won: 0, playing: 1, lost: 2, left: 3 };
-    const players = livePlayers().slice().sort((a, b) =>
-      (order[a.status] ?? 1) - (order[b.status] ?? 1) || (a.rank || 0) - (b.rank || 0) || b.progress - a.progress);
-    return '<div class="results">' + players.map((p) =>
-      `<div class="result${p.rank === 1 ? ' first' : ''}"><span class="dot" style="background:${p.color}"></span>
-        <span class="pname">${esc(p.name)} ${p.me ? '<em>(vous)</em>' : ''}</span>
-        <span class="rs">${statusLabel(p)}</span></div>`).join('') + '</div>';
+    return livePlayers().slice().sort((a, b) =>
+      (order[a.status] ?? 1) - (order[b.status] ?? 1) || (a.rank || 99) - (b.rank || 99) || b.progress - a.progress);
+  }
+
+  /** Classement de fin de partie : position, joueur, temps (écart au 1er), erreurs. */
+  function resultsHtml() {
+    const players = rankedPlayers();
+    const finished = mp && mp.room && mp.room.status === 'finished';
+    const best = players.find((p) => p.status === 'won' && p.time != null);
+    const errs = (n) => `${n} erreur${n > 1 ? 's' : ''}`;
+    const rows = players.map((p) => {
+      const pos = p.status === 'won' ? p.rank || '✓' : '–';
+      let main, sub;
+      if (p.status === 'won') {
+        main = p.time != null ? fmtTime(p.time) : '…';
+        sub = best && p !== best && p.time != null ? `+${fmtTime(p.time - best.time)} · ${errs(p.mistakes)}` : errs(p.mistakes);
+      } else if (p.status === 'lost') {
+        main = 'Éliminé';
+        sub = `${p.progress} %${p.time != null ? ' · ' + fmtTime(p.time) : ''}`;
+      } else if (p.status === 'left') {
+        main = 'Abandon';
+        sub = `${p.progress} %`;
+      } else {
+        main = 'En cours…';
+        sub = `${p.progress} % · ${errs(p.mistakes)}`;
+      }
+      return `<div class="lb-row${p.me ? ' me' : ''}${p.status === 'won' ? '' : ' out'}">
+        <span class="lb-pos${typeof pos === 'number' && pos <= 3 ? ' p' + pos : ''}">${pos}</span>
+        <span class="dot" style="background:${p.color}"></span>
+        <span class="lb-name">${esc(p.name)}${p.me ? ' <em>(vous)</em>' : ''}</span>
+        <span class="lb-time"><b>${main}</b><small>${sub}</small></span></div>`;
+    }).join('');
+    return `<div class="leaderboard"><div class="lb-head"><span>${finished ? 'Classement final' : 'Classement provisoire'}</span><span>Temps</span></div>${rows}</div>`;
+  }
+
+  /** Garde chaque rencontre (pour de futures statistiques entre joueurs). */
+  function recordMatch() {
+    if (!mp || !mp.room || mp.recorded || !game || !game.mp) return;
+    const r = mp.room;
+    const list = store.get('matches', []);
+    list.unshift({
+      date: Date.now(), code: r.code, level: r.settings.level, mode: mp.transport || 'online',
+      final: r.status === 'finished',
+      players: rankedPlayers().map((p) => ({ name: p.name, me: !!p.me, status: p.status, rank: p.rank || null,
+        time: p.time == null ? null : p.time, progress: p.progress, mistakes: p.mistakes })),
+    });
+    store.set('matches', list.slice(0, 200));
+    mp.recorded = true;
+    saveMp();
   }
 
   function refreshMpResults() {
@@ -1191,8 +1598,8 @@
       title: won ? (rank === 1 ? 'Victoire !' : 'Grille terminée !') : 'Éliminé',
       text: won
         ? (rank ? `Vous terminez ${ordinal(rank)} en ${fmtTime(game.elapsed)}.` : `Terminé en ${fmtTime(game.elapsed)}.`)
-        : `Vous avez atteint ${mistakeCap()} erreur${mistakeCap() > 1 ? 's' : ''}. Suivez la fin de la partie :`,
-      extra: `<div id="mp-results">${mp ? resultsHtml() : ''}</div>`,
+        : `Vous avez atteint ${mistakeCap()} erreur${mistakeCap() > 1 ? 's' : ''}.${mp && mp.room && mp.room.status === 'finished' ? '' : ' Suivez la fin de la partie :'}`,
+      extra: `<div id="mp-results">${mp && mp.room ? resultsHtml() : ''}</div>`,
       actions: [
         { label: 'Retour à l’accueil', primary: true, onClick: () => { closeModal(); mpQuit(); showScreen('home'); } },
         { label: 'Voir la grille', ghost: true, onClick: () => closeModal() },
@@ -1221,6 +1628,7 @@
     'mp-ready': mpToggleReady,
     'mp-share': mpShare,
     'mp-leave': mpLeaveLobby,
+    'mp-results': () => { if (game && game.mp && game.status !== 'playing') showMpResults(); },
     'restart': async () => {
       closeSheet();
       if (game && game.status === 'playing' && game.history.length) {
@@ -1258,6 +1666,8 @@
     if (tile) return startGame(tile.dataset.level, +tile.dataset.index);
     const nw = t.closest('[data-new]');
     if (nw) { closeSheet(); return startGame(nw.dataset.new, nextIndex(nw.dataset.new)); }
+    const mm = t.closest('[data-mp-mode]');
+    if (mm) { ui.mpMode = mm.dataset.mpMode; store.set('mpMode', ui.mpMode); return renderMulti(); }
     const cl = t.closest('[data-c-level]');
     if (cl) { ui.create.level = cl.dataset.cLevel; return renderCreateOptions(); }
     const cm = t.closest('[data-c-mistakes]');
@@ -1350,6 +1760,9 @@
   setInterval(() => mpTick(), 1000);
 
   // ------------------------------------------------------------------ démarrage
+  ui.mpMode = store.get('mpMode', 'online') === 'local' ? 'local' : 'online';
+  // une session « à proximité » ne survit pas à un redémarrage de l'app
+  if (mp && mp.transport === 'local') { mp = null; saveMp(); }
   applyTheme();
   buildBoard();
   buildNumpad();

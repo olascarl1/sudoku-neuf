@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Neuf — Politique de confidentialité</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f4f1ea; --ink: #1e2330; --muted: #6d707a; --accent: #2f6e5f; --card: #fffdf8; --line: #d9d3c5; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #121419; --ink: #ebe7df; --muted: #8b8e97; --accent: #6fc2a8; --card: #1b1e26; --line: #2e323c; } }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 680px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 22px calc(40px + env(safe-area-inset-bottom)); }
+    a { color: var(--accent); }
+    .back { display: inline-block; margin-bottom: 18px; font-weight: 600; text-decoration: none; }
+    h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 4px; }
+    .date { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+    h2 { font-size: 18px; margin: 28px 0 8px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; }
+    ul { padding-left: 20px; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="index.html">‹ Retour au jeu</a>
+  <h1>Politique de confidentialité</h1>
+  <p class="date">Neuf — Sudoku · dernière mise à jour : 1er décembre 2026</p>
+
+  <div class="card">
+    <strong>En bref :</strong> Neuf ne demande aucun compte, n’affiche aucune publicité, n’utilise aucun outil
+    de mesure d’audience ni de suivi, et ne vend ni ne partage aucune donnée.
+  </div>
+
+  <h2>Données enregistrées sur votre appareil</h2>
+  <p>Votre partie en cours, vos grilles résolues, vos statistiques, vos réglages, votre pseudo et l’historique
+  de vos parties multijoueur sont enregistrés <strong>uniquement sur votre appareil</strong>. Ils ne sont jamais
+  envoyés ailleurs. Supprimer l’application (ou les données du site dans votre navigateur) les efface.</p>
+
+  <h2>Multijoueur « En ligne »</h2>
+  <p>Pour jouer à plusieurs à distance, l’application échange avec notre serveur de jeu, uniquement pendant la partie :</p>
+  <ul>
+    <li>le <strong>pseudo</strong> que vous choisissez (vous pouvez utiliser un surnom) ;</li>
+    <li>votre <strong>progression</strong> dans la grille (pourcentage, nombre d’erreurs, état « prêt », pause, temps).</li>
+  </ul>
+  <p>Ces informations ne sont visibles que par les joueurs de la même partie (qui ont reçu son code à 4 chiffres).
+  Elles sont conservées <strong>en mémoire seulement</strong>, jamais écrites dans une base de données, et effacées
+  automatiquement à la fin de la partie, au plus tard 3 heures après. Le serveur est hébergé par Render
+  (centre de données de Francfort, Union européenne). Comme tout serveur web, l’hébergeur peut traiter
+  techniquement l’adresse IP de connexion ; nous ne l’enregistrons pas.</p>
+
+  <h2>Multijoueur « À proximité »</h2>
+  <p>Dans l’app iPhone/iPad, ce mode relie directement les appareils proches par Bluetooth et Wi-Fi
+  (technologie Multipeer Connectivity d’Apple), sans Internet ni serveur. Le pseudo et la progression ne
+  transitent qu’entre les appareils de la partie. iOS vous demande l’autorisation d’accéder au réseau local
+  et au Bluetooth : elles ne servent qu’à cela.</p>
+
+  <h2>Enfants</h2>
+  <p>Neuf convient à tous les âges et ne collecte aucune donnée personnelle ; nous conseillons simplement
+  aux plus jeunes d’utiliser un surnom comme pseudo.</p>
+
+  <h2>Vos droits et contact</h2>
+  <p>Comme aucune donnée n’est conservée sur nos serveurs, il n’y a rien à consulter ni à supprimer de notre côté.
+  Pour toute question : <a id="contact" href="mailto:CONTACT@EXEMPLE.FR">CONTACT@EXEMPLE.FR</a>.</p>
+</main>
+</body>
+</html>
