@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121419" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Neuf">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="Neuf — Sudoku : 100 grilles de facile à extrême, notes, indices, statistiques. Fonctionne hors ligne.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <title>Neuf — Sudoku</title>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+      <symbol id="i-erase" viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M4.6 14.4l8.8-8.8a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L10 19H8.2l-3.6-3.6a.7.7 0 0 1 0-1z"/><path d="M9.5 9.5l5 5"/></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.5 3.5a2.4 2.4 0 0 1 3.4 3.4L8 18.8 3.5 20.5 5.2 16z"/><path d="M14.5 5.5l4 4"/></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.5.4.8 1 .8 1.7v.5h6V16c0-.7.3-1.3.8-1.7A6.5 6.5 0 0 0 12 2.5z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5L12 3.5l8.5 7V20a.5.5 0 0 1-.5.5h-5v-6h-6v6H4a.5.5 0 0 1-.5-.5z"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5M3 20.5h18"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5L9.5 17 4 11.5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="app">
+    <!-- ============================== ACCUEIL ============================== -->
+    <section id="screen-home" class="screen tabbed active" aria-label="Accueil">
+      <header class="topbar">
+        <span></span>
+        <button class="icon-btn" data-action="settings" aria-label="Réglages"><svg><use href="#i-sliders"/></svg></button>
+      </header>
+      <div class="home-body">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span class="on">9</span><span></span><span class="on">1</span><span></span><span></span><span></span><span class="on">5</span>
+          </div>
+          <h1>Neuf</h1>
+          <p class="tagline">Sudoku · 100 grilles</p>
+        </div>
+
+        <div class="home-progress" id="home-progress"></div>
+
+        <div class="home-actions">
+          <button class="btn btn-primary" id="btn-continue" data-action="continue" hidden>
+            <span>Continuer</span>
+            <small id="continue-meta"></small>
+          </button>
+          <button class="btn" id="btn-new" data-action="new-game">Nouvelle partie</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== GRILLES ============================== -->
+    <section id="screen-levels" class="screen tabbed" aria-label="Grilles">
+      <header class="topbar">
+        <h2 class="screen-title">Grilles</h2>
+        <button class="icon-btn" data-action="settings" aria-label="Réglages"><svg><use href="#i-sliders"/></svg></button>
+      </header>
+      <div class="chips" id="levels-chips" role="tablist"></div>
+      <div class="scroll">
+        <p class="level-desc" id="levels-desc"></p>
+        <div class="tiles" id="levels-tiles"></div>
+      </div>
+    </section>
+
+    <!-- ============================== STATISTIQUES ============================== -->
+    <section id="screen-stats" class="screen tabbed" aria-label="Statistiques">
+      <header class="topbar">
+        <h2 class="screen-title">Statistiques</h2>
+        <button class="icon-btn" data-action="settings" aria-label="Réglages"><svg><use href="#i-sliders"/></svg></button>
+      </header>
+      <div class="chips" id="stats-chips" role="tablist"></div>
+      <div class="scroll">
+        <div class="stats" id="stats-body"></div>
+        <button class="link-btn danger" data-action="reset-stats">Réinitialiser les statistiques</button>
+      </div>
+    </section>
+
+    <!-- ============================== PARTIE ============================== -->
+    <section id="screen-game" class="screen" aria-label="Partie">
+      <header class="topbar">
+        <button class="icon-btn" data-action="home" aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+        <div class="game-title">
+          <strong id="g-level">—</strong>
+          <span id="g-num"></span>
+        </div>
+        <button class="icon-btn" data-action="settings" aria-label="Réglages"><svg><use href="#i-sliders"/></svg></button>
+      </header>
+
+      <div class="game-layout">
+        <div class="game-main">
+          <div class="game-info">
+            <div class="info"><span class="label">Erreurs</span><span class="val" id="g-mistakes">0/3</span></div>
+            <div class="info"><span class="label">Score</span><span class="val" id="g-score">0</span></div>
+            <div class="info info-time" id="g-time-wrap">
+              <span class="label">Temps</span>
+              <span class="val"><span id="g-time">00:00</span>
+                <button class="pause-btn" data-action="pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+              </span>
+            </div>
+          </div>
+
+          <div class="board-wrap">
+            <div class="board" id="board" role="grid" aria-label="Grille de sudoku"></div>
+            <div class="pause-overlay" id="pause-overlay" hidden>
+              <button class="play-big" data-action="resume" aria-label="Reprendre"><svg><use href="#i-play"/></svg></button>
+              <p>Partie en pause</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="game-controls">
+          <div class="tools">
+            <button class="tool" data-action="undo"><span class="tool-ic"><svg><use href="#i-undo"/></svg></span><span>Annuler</span></button>
+            <button class="tool" data-action="erase"><span class="tool-ic"><svg><use href="#i-erase"/></svg></span><span>Effacer</span></button>
+            <button class="tool" data-action="notes" id="btn-notes" aria-pressed="false"><span class="tool-ic"><svg><use href="#i-pencil"/></svg><em class="pill" id="notes-pill">OFF</em></span><span>Notes</span></button>
+            <button class="tool" data-action="hint" id="btn-hint"><span class="tool-ic"><svg><use href="#i-bulb"/></svg><em class="badge" id="hint-count">3</em></span><span>Indice</span></button>
+          </div>
+          <div class="numpad" id="numpad"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== BARRE D'ONGLETS ============================== -->
+    <nav class="tabbar" id="tabbar">
+      <button class="tab active" data-tab="home"><svg><use href="#i-home"/></svg><span>Accueil</span></button>
+      <button class="tab" data-tab="levels"><svg><use href="#i-grid"/></svg><span>Grilles</span></button>
+      <button class="tab" data-tab="stats"><svg><use href="#i-chart"/></svg><span>Statistiques</span></button>
+    </nav>
+
+    <!-- ============================== FEUILLES & DIALOGUES ============================== -->
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="sheet" id="sheet-new" hidden role="dialog" aria-label="Nouvelle partie">
+      <div class="sheet-grip"></div>
+      <h3>Nouvelle partie</h3>
+      <div class="level-list" id="new-levels"></div>
+      <button class="btn btn-ghost" data-action="close-sheet">Annuler</button>
+    </div>
+
+    <div class="sheet" id="sheet-settings" hidden role="dialog" aria-label="Réglages">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head">
+        <h3>Réglages</h3>
+        <button class="icon-btn" data-action="close-sheet" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="sheet-scroll">
+        <div class="seg" id="theme-seg" role="radiogroup" aria-label="Apparence">
+          <button data-theme="system">Auto</button>
+          <button data-theme="light">Clair</button>
+          <button data-theme="dark">Sombre</button>
+        </div>
+        <div class="settings" id="settings-list"></div>
+        <button class="btn btn-ghost restart-btn" data-action="restart" id="btn-restart">Recommencer cette grille</button>
+        <p class="about">Neuf · Sudoku — v1.0 · 100 grilles à solution unique</p>
+      </div>
+    </div>
+
+    <div class="modal" id="modal" hidden role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-art" id="modal-art"></div>
+        <h3 id="modal-title"></h3>
+        <p id="modal-text"></p>
+        <div class="modal-stats" id="modal-stats"></div>
+        <div class="modal-actions" id="modal-actions"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+  </div>
+
+  <script src="js/puzzles.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "appId": "com.example.neufsudoku",
+  "appName": "Neuf",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f4f1ea"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "neuf-sudoku",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Neuf — Sudoku : web app (PWA) prête à être empaquetée pour iOS avec Capacitor.",
+  "scripts": {
+    "serve": "python3 -m http.server 8080 --directory www",
+    "puzzles": "python3 tools/generate_puzzles.py 20 2026",
+    "icons": "python3 tools/make_icons.py",
+    "ios:add": "npx cap add ios",
+    "ios:sync": "npx cap sync ios",
+    "ios:open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
