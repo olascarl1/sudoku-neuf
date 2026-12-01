@@ -107,8 +107,12 @@
   // ------------------------------------------------------------------ thème
   const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
   function applyTheme() {
-    const dark = settings.theme === 'dark' || (settings.theme === 'system' && darkMq.matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const t = settings.theme;
+    const theme = t === 'day' || t === 'light' || t === 'dark' ? t : darkMq.matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    // barre d'état / barre d'adresse assorties au fond
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    for (const m of document.querySelectorAll('meta[name="theme-color"]')) { m.content = bg; m.removeAttribute('media'); }
   }
   darkMq.addEventListener('change', applyTheme);
 
