@@ -1,6 +1,6 @@
 {
-  "name": "Neuf — Sudoku",
-  "short_name": "Neuf",
+  "name": "Sudoku Multi",
+  "short_name": "Sudoku Multi",
   "description": "100 grilles de Sudoku, de facile à extrême.",
   "lang": "fr",
   "start_url": "./",

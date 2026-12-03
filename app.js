@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Neuf — langues (français / anglais)
+   Sudoku Multi — langues (français / anglais)
    Le texte français sert de clé ; EN donne sa traduction. {x} = valeur insérée.
    Langue : réglage « Langue » (auto / fr / en), sinon celle du téléphone.
    ========================================================================== */
@@ -25,10 +25,10 @@
     'Masquer les chiffres terminés': 'Hide completed digits', 'Sur le pavé numérique': 'On the number pad',
     'Afficher le chrono': 'Show timer', 'Vibrations': 'Haptics', 'Retour haptique sur iPhone': 'Haptic feedback on iPhone',
     'Recommencer cette grille': 'Restart this puzzle', 'Politique de confidentialité': 'Privacy Policy',
-    'Neuf · Sudoku — v1.0 · 100 grilles à solution unique': 'Neuf · Sudoku — v1.0 · 100 puzzles with a unique solution',
+    'Sudoku Multi — v1.0 · 100 grilles à solution unique': 'Sudoku Multi — v1.0 · 100 puzzles with a unique solution',
     // accueil, onglets, écrans
     'Accueil': 'Home', 'Grilles': 'Puzzles', 'Multijoueur': 'Multiplayer', 'Statistiques': 'Statistics',
-    'Sudoku · 100 grilles': 'Sudoku · 100 puzzles', 'Continuer': 'Continue', 'Nouvelle partie': 'New game',
+    '100 grilles · solo ou entre amis': '100 puzzles · solo or with friends', 'Continuer': 'Continue', 'Nouvelle partie': 'New game',
     'Progression': 'Progress', '{done} / {total} grilles': '{done} / {total} puzzles',
     'Multijoueur · {level} · code {code}': 'Multiplayer · {level} · code {code}', '{level} · n°{n} · {time}': '{level} · #{n} · {time}',
     'Grille {n}': 'Puzzle {n}', 'Grille {n}, résolue': 'Puzzle {n}, solved',
@@ -72,7 +72,7 @@
       'No Internet needed: iPhones connect directly to each other (Bluetooth and Wi-Fi). Perfect on a plane — keep Bluetooth and Wi-Fi on, even in airplane mode.',
     'Créer une partie multijoueur': 'Create a multiplayer game', 'Choisissez les règles, puis partagez le code à 4 chiffres': 'Pick the rules, then share the 4-digit code',
     'Rejoindre une partie': 'Join a game', 'Entrez le code reçu d’un ami': 'Enter the code a friend sent you',
-    'Le mode « À proximité » fonctionne dans l’app iPhone Neuf (pas dans le navigateur).': '“Nearby” mode works in the Neuf iPhone app (not in the browser).',
+    'Le mode « À proximité » fonctionne dans l’app iPhone Sudoku Multi (pas dans le navigateur).': '“Nearby” mode works in the Sudoku Multi iPhone app (not in the browser).',
     'Le mode « À proximité » est disponible dans l’app iPhone.': '“Nearby” mode is available in the iPhone app.',
     'Connexion au serveur… (au premier lancement, cela peut prendre jusqu’à une minute)': 'Connecting to the server… (the first time, this can take up to a minute)',
     'Serveur multijoueur injoignable pour le moment. Réessayez dans un instant.': 'The multiplayer server can’t be reached right now. Try again in a moment.',
@@ -97,7 +97,7 @@
     'En attente d’un joueur…': 'Waiting for a player…', '(vous)': '(you)', 'hors ligne': 'offline', 'Prêt': 'Ready', 'En attente': 'Waiting',
     'Partagez le code : la partie démarre dès qu’au moins 2 joueurs sont prêts.': 'Share the code: the game starts once at least 2 players are ready.',
     '{ready} / {total} prêts — la partie démarre quand tout le monde est prêt.': '{ready} / {total} ready — the game starts when everyone is ready.',
-    'Rejoins ma partie de sudoku sur Neuf avec le code {code} !': 'Join my sudoku game on Neuf with the code {code}!',
+    'Rejoins ma partie de sudoku sur Sudoku Multi avec le code {code} !': 'Join my sudoku game on Sudoku Multi with the code {code}!',
     'Invitation copiée': 'Invite copied', 'Code : {code}': 'Code: {code}',
     'Quitter la partie ?': 'Leave the game?',
     'Vous quitterez le salon. Vous pourrez le rejoindre à nouveau avec le code tant que la partie n’a pas commencé.': 'You will leave the lobby. You can rejoin with the code as long as the game hasn’t started.',
@@ -129,7 +129,7 @@
     'Envoi impossible.': 'Couldn’t send.', 'Envoi impossible': 'Couldn’t send', 'Recherche annulée.': 'Search cancelled.',
     'Impossible d’annoncer la partie': 'Couldn’t advertise the game', 'Recherche impossible': 'Couldn’t search',
     // page
-    'Neuf — Sudoku : 100 grilles de facile à extrême, en solo ou à plusieurs.': 'Neuf — Sudoku: 100 puzzles from easy to extreme, solo or with friends.',
+    'Sudoku Multi : 100 grilles de facile à extrême, en solo ou à plusieurs.': 'Sudoku Multi: 100 puzzles from easy to extreme, solo or with friends.',
   };
 
   let pref = 'auto';
@@ -174,7 +174,7 @@
 })();
 
 /* ==========================================================================
-   Neuf — Sudoku · logique de l'application (vanilla JS, aucune dépendance)
+   Sudoku Multi · logique de l'application (vanilla JS, aucune dépendance)
    ========================================================================== */
 (() => {
   'use strict';
@@ -1324,7 +1324,7 @@
       for (const c of document.querySelectorAll('.mp-card')) c.disabled = !ok;
       st.hidden = ok;
       st.className = 'server-status';
-      st.textContent = t('Le mode « À proximité » fonctionne dans l’app iPhone Neuf (pas dans le navigateur).');
+      st.textContent = t('Le mode « À proximité » fonctionne dans l’app iPhone Sudoku Multi (pas dans le navigateur).');
     } else {
       for (const c of document.querySelectorAll('.mp-card')) c.disabled = false;
       st.hidden = true;
@@ -1525,9 +1525,9 @@
 
   async function mpShare() {
     if (!mp) return;
-    const text = t('Rejoins ma partie de sudoku sur Neuf avec le code {code} !', { code: mp.code });
+    const text = t('Rejoins ma partie de sudoku sur Sudoku Multi avec le code {code} !', { code: mp.code });
     try {
-      if (navigator.share) return await navigator.share({ title: 'Neuf — Sudoku', text, url: SHARE_URL });
+      if (navigator.share) return await navigator.share({ title: 'Sudoku Multi', text, url: SHARE_URL });
     } catch (e) { if (e && e.name === 'AbortError') return; }
     try {
       await navigator.clipboard.writeText(`${text} ${SHARE_URL}`);
