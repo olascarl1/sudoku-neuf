@@ -1,16 +1,194 @@
 /* ==========================================================================
+   Neuf — langues (français / anglais)
+   Le texte français sert de clé ; EN donne sa traduction. {x} = valeur insérée.
+   Langue : réglage « Langue » (auto / fr / en), sinon celle du téléphone.
+   ========================================================================== */
+(() => {
+  'use strict';
+  const EN = {
+    // niveaux
+    'Facile': 'Easy', 'Moyen': 'Medium', 'Difficile': 'Hard', 'Maître': 'Expert', 'Extrême': 'Extreme',
+    'Beaucoup d’indices. Il suffit de repérer les cases où un seul chiffre est possible.': 'Lots of givens. Just spot the cells where only one digit fits.',
+    'Moins d’indices, mais toujours résolvable par simple élimination.': 'Fewer givens, but still solvable by simple elimination.',
+    'Les notes deviennent utiles : candidats bloqués, paires et triplets.': 'Notes become useful: locked candidates, pairs and triples.',
+    'Demande des techniques avancées comme le X-Wing, le Swordfish ou le Y-Wing.': 'Calls for advanced techniques such as X-Wing, Swordfish or Y-Wing.',
+    'Au-delà des techniques classiques : chaînes, hypothèses et beaucoup de patience.': 'Beyond the classic techniques: chains, trial and error, and plenty of patience.',
+    // thèmes
+    'Nuit': 'Night', 'Jour': 'Day', 'Clair': 'Light', 'Apparence': 'Appearance', 'Apparence : {name}': 'Appearance: {name}',
+    // réglages
+    'Réglages': 'Settings', 'Langue': 'Language', 'Auto': 'Auto',
+    'Limite d’erreurs': 'Mistake limit', 'En solo, la partie s’arrête après 3 erreurs': 'In solo play, the game ends after 3 mistakes',
+    'Effacement auto des notes': 'Auto-remove notes', 'Retire le chiffre placé des notes voisines': 'Removes the placed digit from related notes',
+    'Surligner la zone': 'Highlight area', 'Ligne, colonne et bloc de la case choisie': 'Row, column and box of the selected cell',
+    'Surligner les chiffres identiques': 'Highlight matching digits', 'Y compris dans les notes': 'Including in notes',
+    'Signaler les doublons': 'Show duplicates', 'Les cases en conflit passent en rouge': 'Conflicting cells turn red',
+    'Masquer les chiffres terminés': 'Hide completed digits', 'Sur le pavé numérique': 'On the number pad',
+    'Afficher le chrono': 'Show timer', 'Vibrations': 'Haptics', 'Retour haptique sur iPhone': 'Haptic feedback on iPhone',
+    'Recommencer cette grille': 'Restart this puzzle', 'Politique de confidentialité': 'Privacy Policy',
+    'Neuf · Sudoku — v1.0 · 100 grilles à solution unique': 'Neuf · Sudoku — v1.0 · 100 puzzles with a unique solution',
+    // accueil, onglets, écrans
+    'Accueil': 'Home', 'Grilles': 'Puzzles', 'Multijoueur': 'Multiplayer', 'Statistiques': 'Statistics',
+    'Sudoku · 100 grilles': 'Sudoku · 100 puzzles', 'Continuer': 'Continue', 'Nouvelle partie': 'New game',
+    'Progression': 'Progress', '{done} / {total} grilles': '{done} / {total} puzzles',
+    'Multijoueur · {level} · code {code}': 'Multiplayer · {level} · code {code}', '{level} · n°{n} · {time}': '{level} · #{n} · {time}',
+    'Grille {n}': 'Puzzle {n}', 'Grille {n}, résolue': 'Puzzle {n}, solved',
+    // partie
+    'Partie': 'Game', 'Retour': 'Back', 'Erreurs': 'Mistakes', 'Score': 'Score', 'Temps': 'Time', 'Pause': 'Pause',
+    'Reprendre': 'Resume', 'Grille de sudoku': 'Sudoku grid', 'Effacer': 'Erase', 'Notes': 'Notes', 'Indice': 'Hint',
+    '@undo': 'Undo', 'Annuler': 'Cancel', 'Fermer': 'Close',
+    'Multijoueur · {code}': 'Multiplayer · {code}', 'Grille {n} / {total}': 'Puzzle {n} / {total}',
+    'Ligne {r}, colonne {c}, {v}': 'Row {r}, column {c}, {v}', 'Ligne {r}, colonne {c}, vide': 'Row {r}, column {c}, empty',
+    'Chiffre {d}': 'Digit {d}',
+    'Choisissez une case': 'Select a cell', 'Ce chiffre est correct': 'This digit is correct', 'Rien à annuler': 'Nothing to undo',
+    'Plus d’indice disponible pour cette grille': 'No hints left for this puzzle',
+    'Partie en pause': 'Game paused', '{name} a mis la partie en pause': '{name} paused the game',
+    'Vous avez mis la partie en pause': 'You paused the game',
+    'La partie est en pause pour tous les joueurs. Chacun peut la relancer.': 'The game is paused for all players. Anyone can resume it.',
+    'Partie multijoueur en cours': 'Multiplayer game in progress', 'Partie en cours': 'Game in progress',
+    'Vous allez quitter la partie multijoueur. Les autres joueurs continueront sans vous.': 'You will leave the multiplayer game. The other players will carry on without you.',
+    'La grille {level} n°{n} n’est pas terminée. L’abandonner ?': '{level} puzzle #{n} isn’t finished. Abandon it?',
+    'Quitter': 'Leave', 'Abandonner': 'Abandon',
+    // fin de partie
+    'Parfait !': 'Perfect!', 'Bravo !': 'Well done!',
+    'Grille {level} n°{n} résolue.': '{level} puzzle #{n} solved.',
+    'Grille {level} n°{n} résolue — nouveau record !': '{level} puzzle #{n} solved — new record!',
+    'Grille suivante': 'Next puzzle', 'Seconde chance': 'Second chance', 'Recommencer': 'Restart', 'Partie terminée': 'Game over',
+    'Encore 3 erreurs… Cette grille vous résiste !': '3 more mistakes… This puzzle is fighting back!',
+    'Vous avez fait {n} erreurs. Une seconde chance efface les chiffres faux et vous laisse une dernière erreur.':
+      'You made {n} mistakes. A second chance clears the wrong digits and gives you one last mistake.',
+    'Recommencer ?': 'Restart?', 'Votre progression sur cette grille sera perdue.': 'Your progress on this puzzle will be lost.',
+    // statistiques
+    'Parties': 'Games', 'Commencées': 'Started', 'Gagnées': 'Won', 'Taux de réussite': 'Win rate', 'Sans erreur': 'No mistakes',
+    'Meilleur temps': 'Best time', 'Temps moyen': 'Average time', 'Séries de victoires': 'Win streaks',
+    'Série actuelle': 'Current streak', 'Meilleure série': 'Best streak', 'Résolues': 'Solved', 'Meilleur score': 'Best score',
+    '{n} %': '{n}%', 'Réinitialiser les statistiques': 'Reset statistics', 'Réinitialiser ?': 'Reset?',
+    'Statistiques et progression de tous les niveaux seront effacées.': 'Statistics and progress for every level will be erased.',
+    'Tout effacer': 'Erase all', 'Statistiques effacées': 'Statistics erased',
+    // multijoueur : accueil et formulaires
+    'En ligne': 'Online', 'À proximité': 'Nearby', 'Type de partie': 'Game type',
+    'Jusqu’à 4 joueurs sur la même grille. Chacun voit la progression des autres en direct.': 'Up to 4 players on the same puzzle. Everyone sees the others’ progress live.',
+    'Jusqu’à 4 joueurs sur la même grille, où qu’ils soient. Chacun voit la progression des autres en direct.': 'Up to 4 players on the same puzzle, wherever they are. Everyone sees the others’ progress live.',
+    'Sans Internet : les iPhone se connectent directement entre eux (Bluetooth et Wi-Fi). Idéal en avion — laissez le Bluetooth et le Wi-Fi activés, même en mode avion.':
+      'No Internet needed: iPhones connect directly to each other (Bluetooth and Wi-Fi). Perfect on a plane — keep Bluetooth and Wi-Fi on, even in airplane mode.',
+    'Créer une partie multijoueur': 'Create a multiplayer game', 'Choisissez les règles, puis partagez le code à 4 chiffres': 'Pick the rules, then share the 4-digit code',
+    'Rejoindre une partie': 'Join a game', 'Entrez le code reçu d’un ami': 'Enter the code a friend sent you',
+    'Le mode « À proximité » fonctionne dans l’app iPhone Neuf (pas dans le navigateur).': '“Nearby” mode works in the Neuf iPhone app (not in the browser).',
+    'Le mode « À proximité » est disponible dans l’app iPhone.': '“Nearby” mode is available in the iPhone app.',
+    'Connexion au serveur… (au premier lancement, cela peut prendre jusqu’à une minute)': 'Connecting to the server… (the first time, this can take up to a minute)',
+    'Serveur multijoueur injoignable pour le moment. Réessayez dans un instant.': 'The multiplayer server can’t be reached right now. Try again in a moment.',
+    'Créer une partie': 'Create a game', 'Partie à proximité': 'Nearby game', 'Créer la partie': 'Create game', 'Création…': 'Creating…',
+    'Votre pseudo': 'Your nickname', 'Ex. Camille': 'e.g. Alex', 'Difficulté': 'Difficulty', 'Erreurs autorisées': 'Mistakes allowed',
+    '{n} erreurs': '{n} mistakes', '{n} erreur': '{n} mistake', 'Illimité': 'Unlimited',
+    'Notes autorisées': 'Notes allowed', 'Le mode crayon est disponible': 'Pencil mode is available',
+    'Indices autorisés': 'Hints allowed', '3 indices par joueur': '3 hints per player',
+    'Code à 4 chiffres': '4-digit code', 'Rejoindre': 'Join', 'Rejoindre à proximité': 'Join nearby',
+    'Restez près de l’hôte, Bluetooth et Wi-Fi activés. La recherche peut prendre quelques secondes.': 'Stay close to the host with Bluetooth and Wi-Fi on. The search can take a few seconds.',
+    'Connexion…': 'Connecting…', 'Recherche de la partie…': 'Looking for the game…',
+    'Le code contient 4 chiffres.': 'The code has 4 digits.', 'Choisissez un pseudo.': 'Choose a nickname.',
+    'Impossible de créer la partie.': 'Couldn’t create the game.', 'Impossible de rejoindre la partie.': 'Couldn’t join the game.',
+    'Vous allez quitter votre partie multijoueur actuelle.': 'You will leave your current multiplayer game.',
+    'Votre partie solo en cours sera abandonnée au lancement de la partie multijoueur.': 'Your current solo game will be abandoned when the multiplayer game starts.',
+    // salon
+    'Salon': 'Lobby', 'Salon multijoueur': 'Multiplayer lobby', 'Quitter le salon': 'Leave the lobby',
+    'Code de la partie': 'Game code', 'Code à donner aux joueurs à côté de vous': 'Code to give to the players next to you',
+    'Partager le code': 'Share code', 'Joueurs': 'Players', 'Je suis prêt': 'I’m ready', 'Je ne suis plus prêt': 'I’m not ready',
+    'Quitter la partie': 'Leave game', 'À proximité · sans Internet': 'Nearby · no Internet',
+    '{n} erreurs max': '{n} mistakes max', '{n} erreur max': '{n} mistake max', 'Erreurs illimitées': 'Unlimited mistakes', 'Indices': 'Hints',
+    'En attente d’un joueur…': 'Waiting for a player…', '(vous)': '(you)', 'hors ligne': 'offline', 'Prêt': 'Ready', 'En attente': 'Waiting',
+    'Partagez le code : la partie démarre dès qu’au moins 2 joueurs sont prêts.': 'Share the code: the game starts once at least 2 players are ready.',
+    '{ready} / {total} prêts — la partie démarre quand tout le monde est prêt.': '{ready} / {total} ready — the game starts when everyone is ready.',
+    'Rejoins ma partie de sudoku sur Neuf avec le code {code} !': 'Join my sudoku game on Neuf with the code {code}!',
+    'Invitation copiée': 'Invite copied', 'Code : {code}': 'Code: {code}',
+    'Quitter la partie ?': 'Leave the game?',
+    'Vous quitterez le salon. Vous pourrez le rejoindre à nouveau avec le code tant que la partie n’a pas commencé.': 'You will leave the lobby. You can rejoin with the code as long as the game hasn’t started.',
+    'La partie commence': 'The game is starting',
+    // multijoueur : en partie et classement
+    'Vous': 'You', 'Voir le classement': 'See standings', 'La partie reprend': 'The game resumes',
+    'Éliminé': 'Eliminated', 'Abandon': 'Left', 'En cours…': 'Playing…',
+    'Classement final': 'Final standings', 'Classement provisoire': 'Current standings',
+    'Victoire !': 'Victory!', 'Grille terminée !': 'Puzzle complete!',
+    'Vous terminez {rank} en {time}.': 'You finish {rank} in {time}.', 'Terminé en {time}.': 'Finished in {time}.',
+    'Vous avez atteint {n} erreurs.': 'You reached {n} mistakes.', 'Vous avez atteint {n} erreur.': 'You reached {n} mistake.',
+    'Suivez la fin de la partie :': 'Follow the end of the game:',
+    'Retour à l’accueil': 'Back to home', 'Voir la grille': 'View the puzzle',
+    // messages du serveur, de la partie locale et du module iOS
+    'Erreur du serveur.': 'Server error.', 'Serveur injoignable. Vérifiez votre connexion et réessayez.': 'Can’t reach the server. Check your connection and try again.',
+    'Aucune partie avec ce code.': 'No game found with this code.', 'Vous ne faites plus partie de cette partie.': 'You are no longer part of this game.',
+    'Difficulté inconnue.': 'Unknown difficulty.', 'Nombre d’erreurs invalide.': 'Invalid number of mistakes.',
+    'Trop de parties en cours, réessayez plus tard.': 'Too many games in progress, please try again later.',
+    'Cette partie a déjà commencé.': 'This game has already started.', 'Cette partie est complète (4 joueurs maximum).': 'This game is full (4 players max).',
+    'Introuvable.': 'Not found.', 'Requête trop volumineuse.': 'Request too large.', 'Requête invalide.': 'Invalid request.', 'Erreur interne.': 'Internal error.',
+    'Cette partie n’existe plus.': 'This game no longer exists.', 'La partie multijoueur a été fermée.': 'The multiplayer game was closed.',
+    'Connexion au serveur perdue… nouvelle tentative': 'Lost connection to the server… retrying', 'Cette partie est déjà terminée.': 'This game is already over.',
+    'L’hôte a fermé la partie.': 'The host closed the game.', 'Connexion perdue avec l’hôte de la partie.': 'Lost connection to the game host.',
+    'Partie locale fermée.': 'Nearby game closed.', 'L’hôte ne répond pas.': 'The host isn’t responding.',
+    'Aucune partie à proximité avec ce code.': 'No nearby game with this code.',
+    'Aucune partie à proximité avec ce code. Vérifiez le code et que le Bluetooth est activé.': 'No nearby game with this code. Check the code and make sure Bluetooth is on.',
+    'Aucun appareil connecté.': 'No device connected.', 'Code manquant.': 'Missing code.', 'Session impossible.': 'Couldn’t start the session.',
+    'Message vide.': 'Empty message.', 'Aucune session.': 'No session.', 'Appareil introuvable.': 'Device not found.',
+    'Envoi impossible.': 'Couldn’t send.', 'Envoi impossible': 'Couldn’t send', 'Recherche annulée.': 'Search cancelled.',
+    'Impossible d’annoncer la partie': 'Couldn’t advertise the game', 'Recherche impossible': 'Couldn’t search',
+    // page
+    'Neuf — Sudoku : 100 grilles de facile à extrême, en solo ou à plusieurs.': 'Neuf — Sudoku: 100 puzzles from easy to extreme, solo or with friends.',
+  };
+
+  let pref = 'auto';
+  try { pref = (JSON.parse(localStorage.getItem('neuf.settings') || '{}').lang) || 'auto'; } catch { /* stockage indisponible */ }
+  const sys = (navigator.languages && navigator.languages[0]) || navigator.language || 'fr';
+  const lang = pref === 'fr' || pref === 'en' ? pref : /^fr\b/i.test(sys) ? 'fr' : 'en';
+
+  const fill = (s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)) : s);
+  /** Traduit un texte français (avec {valeurs}). */
+  const t = (fr, v) => fill(lang === 'en' && EN[fr] != null ? EN[fr] : fr, v);
+  /** Traduit un message reçu tel quel (serveur, module iOS), y compris « Message : détail ». */
+  const tMsg = (msg) => {
+    if (!msg || lang !== 'en') return msg;
+    if (EN[msg] != null) return EN[msg];
+    const i = msg.indexOf(' : ');
+    if (i > 0 && EN[msg.slice(0, i)] != null) return EN[msg.slice(0, i)] + ': ' + msg.slice(i + 3);
+    return msg;
+  };
+  /** Traduit les textes fixes de la page (index.html). */
+  function translateDOM(root = document.body) {
+    document.documentElement.lang = lang;
+    if (lang !== 'en') return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const raw = n.nodeValue, key = raw.trim();
+      if (!key) continue;
+      const ctx = n.parentElement && n.parentElement.dataset.i18n;
+      const en = ctx ? EN['@' + ctx] : EN[key];
+      if (en != null) n.nodeValue = raw.replace(key, en);
+    }
+    for (const el of root.querySelectorAll('[aria-label], [placeholder], [title]')) {
+      for (const a of ['aria-label', 'placeholder', 'title']) {
+        const v = el.getAttribute(a);
+        if (v && EN[v] != null) el.setAttribute(a, EN[v]);
+      }
+    }
+    const d = document.querySelector('meta[name="description"]');
+    if (d && EN[d.content] != null) d.content = EN[d.content];
+  }
+
+  window.NEUF_I18N = { lang, pref, t, tMsg, translateDOM };
+})();
+
+/* ==========================================================================
    Neuf — Sudoku · logique de l'application (vanilla JS, aucune dépendance)
    ========================================================================== */
 (() => {
   'use strict';
+  const { lang, t, tMsg, translateDOM } = window.NEUF_I18N;
+  /** Accord : « 1 erreur / 2 erreurs » (fr : pluriel dès 2 ; en : pluriel sauf 1). */
+  const plural = (n, one, many, v = {}) => t((lang === 'en' ? n !== 1 : n > 1) ? many : one, { n, ...v });
 
   // ------------------------------------------------------------------ constantes
   const LEVELS = [
-    { key: 'facile',    name: 'Facile',    base: 30,  desc: 'Beaucoup d’indices. Il suffit de repérer les cases où un seul chiffre est possible.' },
-    { key: 'moyen',     name: 'Moyen',     base: 50,  desc: 'Moins d’indices, mais toujours résolvable par simple élimination.' },
-    { key: 'difficile', name: 'Difficile', base: 80,  desc: 'Les notes deviennent utiles : candidats bloqués, paires et triplets.' },
-    { key: 'maitre',    name: 'Maître',    base: 120, desc: 'Demande des techniques avancées comme le X-Wing, le Swordfish ou le Y-Wing.' },
-    { key: 'extreme',   name: 'Extrême',   base: 160, desc: 'Au-delà des techniques classiques : chaînes, hypothèses et beaucoup de patience.' },
+    { key: 'facile',    name: t('Facile'),    base: 30,  desc: t('Beaucoup d’indices. Il suffit de repérer les cases où un seul chiffre est possible.') },
+    { key: 'moyen',     name: t('Moyen'),     base: 50,  desc: t('Moins d’indices, mais toujours résolvable par simple élimination.') },
+    { key: 'difficile', name: t('Difficile'), base: 80,  desc: t('Les notes deviennent utiles : candidats bloqués, paires et triplets.') },
+    { key: 'maitre',    name: t('Maître'),    base: 120, desc: t('Demande des techniques avancées comme le X-Wing, le Swordfish ou le Y-Wing.') },
+    { key: 'extreme',   name: t('Extrême'),   base: 160, desc: t('Au-delà des techniques classiques : chaînes, hypothèses et beaucoup de patience.') },
   ];
   const LEVEL = Object.fromEntries(LEVELS.map((l, rank) => [l.key, { ...l, rank }]));
   const MAX_MISTAKES = 3;
@@ -18,9 +196,9 @@
   const HISTORY_MAX = 120;
 
   const THEMES = [
-    { key: 'dark',  name: 'Nuit',  icon: '#i-moon' },
-    { key: 'day',   name: 'Jour',  icon: '#i-sun' },
-    { key: 'light', name: 'Clair', icon: '#i-sunrise' },
+    { key: 'dark',  name: t('Nuit'),  icon: '#i-moon' },
+    { key: 'day',   name: t('Jour'),  icon: '#i-sun' },
+    { key: 'light', name: t('Clair'), icon: '#i-sunrise' },
   ];
 
   const SETTING_DEFS = [
@@ -34,7 +212,7 @@
     ['haptics',       'Vibrations',                     'Retour haptique sur iPhone'],
   ];
   const DEFAULT_SETTINGS = {
-    theme: 'dark', mistakeLimit: true, autoNotes: true, highlightArea: true,
+    theme: 'dark', lang: 'auto', mistakeLimit: true, autoNotes: true, highlightArea: true,
     highlightSame: true, highlightDup: true, hideUsed: true, timer: true, haptics: true, pseudo: '',
   };
 
@@ -94,8 +272,10 @@
     const mm = String(m).padStart(2, '0'), ss = String(sec).padStart(2, '0');
     return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
   };
-  const fmtNum = (n) => n.toLocaleString('fr-FR');
-  const ordinal = (n) => (n === 1 ? '1er' : `${n}e`);
+  const fmtNum = (n) => n.toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR');
+  const ordinal = (n) => lang === 'en'
+    ? n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th')
+    : (n === 1 ? '1er' : `${n}e`);
   const lstats = (lv) => (stats[lv] ||= { played: 0, won: 0, perfect: 0, best: null, total: 0, streak: 0, bestStreak: 0 });
   const solvedCount = (lv) => Object.keys(progress[lv] || {}).length;
   const puzzleCount = (lv) => window.PUZZLES[lv].length;
@@ -103,7 +283,7 @@
   let toastTimer = null;
   function toast(msg) {
     const t = $('#toast');
-    t.textContent = msg;
+    t.textContent = tMsg(msg);
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (t.hidden = true), 2200);
@@ -130,7 +310,7 @@
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = bg;
     $('#theme-btn use').setAttribute('href', theme.icon);
-    $('#theme-btn').setAttribute('aria-label', `Apparence : ${theme.name}`);
+    $('#theme-btn').setAttribute('aria-label', t('Apparence : {name}', { name: theme.name }));
     for (const b of document.querySelectorAll('#theme-menu [data-theme]')) {
       const on = b.dataset.theme === theme.key;
       b.classList.toggle('active', on);
@@ -218,7 +398,7 @@
         game.mp ? 'Partie multijoueur en cours' : 'Partie en cours',
         game.mp
           ? 'Vous allez quitter la partie multijoueur. Les autres joueurs continueront sans vous.'
-          : `La grille ${LEVEL[game.level].name} n°${game.index + 1} n’est pas terminée. L’abandonner ?`,
+          : t('La grille {level} n°{n} n’est pas terminée. L’abandonner ?', { level: LEVEL[game.level].name, n: game.index + 1 }),
         game.mp ? 'Quitter' : 'Abandonner'
       );
       if (!ok) return;
@@ -414,19 +594,19 @@
       setTimeout(() => showMpResults(), 1300);
       return;
     }
-    const lv = game.level, idx = game.index, t = game.elapsed;
+    const lv = game.level, idx = game.index, secs = game.elapsed;
     const s = lstats(lv);
     s.won++;
-    s.total += t;
-    const record = s.best == null || t < s.best;
-    if (record) s.best = t;
+    s.total += secs;
+    const record = s.best == null || secs < s.best;
+    if (record) s.best = secs;
     if (game.mistakes === 0) s.perfect++;
     s.streak++;
     s.bestStreak = Math.max(s.bestStreak, s.streak);
     const p = (progress[lv] ||= {});
     const prev = p[idx];
     p[idx] = {
-      time: prev ? Math.min(prev.time, t) : t,
+      time: prev ? Math.min(prev.time, secs) : secs,
       score: prev ? Math.max(prev.score, game.score) : game.score,
       mistakes: prev ? Math.min(prev.mistakes, game.mistakes) : game.mistakes,
     };
@@ -438,9 +618,9 @@
       showModal({
         art: '<div class="ring"><svg><use href="#i-check"/></svg></div>',
         title: game.mistakes === 0 ? 'Parfait !' : 'Bravo !',
-        text: `Grille ${LEVEL[lv].name} n°${idx + 1} résolue${record && s.won > 1 ? ' — nouveau record !' : '.'}`,
+        text: t(record && s.won > 1 ? 'Grille {level} n°{n} résolue — nouveau record !' : 'Grille {level} n°{n} résolue.', { level: LEVEL[lv].name, n: idx + 1 }),
         stats: [
-          ['Temps', fmtTime(t), record && s.won > 1],
+          ['Temps', fmtTime(secs), record && s.won > 1],
           ['Score', fmtNum(game.score)],
           ['Erreurs', String(game.mistakes)],
         ],
@@ -485,7 +665,7 @@
       title: 'Partie terminée',
       text: game.secondChance
         ? 'Encore 3 erreurs… Cette grille vous résiste !'
-        : `Vous avez fait ${MAX_MISTAKES} erreurs. Une seconde chance efface les chiffres faux et vous laisse une dernière erreur.`,
+        : t('Vous avez fait {n} erreurs. Une seconde chance efface les chiffres faux et vous laisse une dernière erreur.', { n: MAX_MISTAKES }),
       actions,
     }), 400);
   }
@@ -569,7 +749,7 @@
         const keep = ['pop', 'shake', 'flash'].filter((c) => el.classList.contains(c));
         el.className = cls + (keep.length ? ' ' + keep.join(' ') : '');
         el.innerHTML = html;
-        el.setAttribute('aria-label', `Ligne ${ROW(i) + 1}, colonne ${COL(i) + 1}${v ? ', ' + v : ', vide'}`);
+        el.setAttribute('aria-label', t(v ? 'Ligne {r}, colonne {c}, {v}' : 'Ligne {r}, colonne {c}, vide', { r: ROW(i) + 1, c: COL(i) + 1, v }));
       }
     }
   }
@@ -582,7 +762,7 @@
       const b = document.createElement('button');
       b.className = 'num';
       b.dataset.digit = d;
-      b.setAttribute('aria-label', `Chiffre ${d}`);
+      b.setAttribute('aria-label', t('Chiffre {d}', { d }));
       b.innerHTML = `<b>${d}</b><small></small>`;
       pad.appendChild(b);
     }
@@ -605,7 +785,7 @@
   function renderInfo() {
     if (!game) return;
     $('#g-level').textContent = LEVEL[game.level].name;
-    $('#g-num').textContent = game.mp ? `Multijoueur · ${game.mp.code}` : `Grille ${game.index + 1} / ${puzzleCount(game.level)}`;
+    $('#g-num').textContent = game.mp ? t('Multijoueur · {code}', { code: game.mp.code }) : t('Grille {n} / {total}', { n: game.index + 1, total: puzzleCount(game.level) });
     const m = $('#g-mistakes');
     const cap = mistakeCap();
     m.textContent = cap ? `${game.mistakes}/${cap}` : String(game.mistakes);
@@ -631,11 +811,11 @@
     $('#pause-overlay').hidden = !paused;
     $('#board').style.visibility = paused ? 'hidden' : '';
     $('.pause-btn use').setAttribute('href', paused ? '#i-play' : '#i-pause');
-    let text = 'Partie en pause', sub = '';
+    let text = t('Partie en pause'), sub = '';
     if (paused && inMpGame()) {
       const by = mp.room && mp.room.paused;
-      text = by && by.by !== mp.playerId ? `${by.name} a mis la partie en pause` : 'Vous avez mis la partie en pause';
-      sub = 'La partie est en pause pour tous les joueurs. Chacun peut la relancer.';
+      text = by && by.by !== mp.playerId ? t('{name} a mis la partie en pause', { name: by.name }) : t('Vous avez mis la partie en pause');
+      sub = t('La partie est en pause pour tous les joueurs. Chacun peut la relancer.');
     }
     $('#pause-text').textContent = text;
     $('#pause-sub').textContent = sub;
@@ -659,12 +839,12 @@
     $('#btn-new').classList.toggle('btn-primary', !active);
     if (active) {
       $('#continue-meta').textContent = game.mp
-        ? `Multijoueur · ${LEVEL[game.level].name} · code ${game.mp.code}`
-        : `${LEVEL[game.level].name} · n°${game.index + 1} · ${fmtTime(game.elapsed)}`;
+        ? t('Multijoueur · {level} · code {code}', { level: LEVEL[game.level].name, code: game.mp.code })
+        : t('{level} · n°{n} · {time}', { level: LEVEL[game.level].name, n: game.index + 1, time: fmtTime(game.elapsed) });
     }
     const total = LEVELS.reduce((a, l) => a + puzzleCount(l.key), 0);
     const done = LEVELS.reduce((a, l) => a + solvedCount(l.key), 0);
-    let html = `<div class="hp-head"><strong>Progression</strong><span>${done} / ${total} grilles</span></div>`;
+    let html = `<div class="hp-head"><strong>${t('Progression')}</strong><span>${t('{done} / {total} grilles', { done, total })}</span></div>`;
     for (const l of LEVELS) {
       const n = solvedCount(l.key), t = puzzleCount(l.key);
       html += `<div class="hp-row"><b>${l.name}</b><div class="bar"><i style="width:${(n / t) * 100}%"></i></div><em>${n}/${t}</em></div>`;
@@ -696,7 +876,7 @@
     for (let i = 0; i < puzzleCount(lv); i++) {
       const d = done[i];
       const cur = game && !game.mp && game.status === 'playing' && game.level === lv && game.index === i;
-      html += `<button class="tile${d ? ' done' : ''}${cur ? ' current' : ''}" data-level="${lv}" data-index="${i}" aria-label="Grille ${i + 1}${d ? ', résolue' : ''}">
+      html += `<button class="tile${d ? ' done' : ''}${cur ? ' current' : ''}" data-level="${lv}" data-index="${i}" aria-label="${t(d ? 'Grille {n}, résolue' : 'Grille {n}', { n: i + 1 })}">
         ${d ? '<svg class="tick"><use href="#i-check"/></svg>' : ''}
         <b>${i + 1}</b><small>${d ? fmtTime(d.time) : ''}</small></button>`;
     }
@@ -707,18 +887,19 @@
     const lv = ui.statsTab;
     renderChips('#stats-chips', lv, (k) => { ui.statsTab = k; renderStats(); });
     const s = lstats(lv);
-    const rate = s.played ? Math.round((s.won / s.played) * 100) + ' %' : '—';
+    const rate = s.played ? t('{n} %', { n: Math.round((s.won / s.played) * 100) }) : '—';
     const avg = s.won ? fmtTime(Math.round(s.total / s.won)) : '—';
-    const card = (label, val) => `<div class="stat"><span>${label}</span><b>${val}</b></div>`;
+    const card = (label, val) => `<div class="stat"><span>${t(label)}</span><b>${val}</b></div>`;
+    const group = (label) => `<div class="stat-group">${t(label)}</div>`;
     $('#stats-body').innerHTML =
-      '<div class="stat-group">Parties</div>' +
+      group('Parties') +
       card('Commencées', s.played) + card('Gagnées', s.won) +
       card('Taux de réussite', rate) + card('Sans erreur', s.perfect) +
-      '<div class="stat-group">Temps</div>' +
+      group('Temps') +
       card('Meilleur temps', fmtTime(s.best)) + card('Temps moyen', avg) +
-      '<div class="stat-group">Séries de victoires</div>' +
+      group('Séries de victoires') +
       card('Série actuelle', s.streak) + card('Meilleure série', s.bestStreak) +
-      '<div class="stat-group">Grilles</div>' +
+      group('Grilles') +
       card('Résolues', `${solvedCount(lv)} / ${puzzleCount(lv)}`) +
       card('Meilleur score', fmtNum(Math.max(0, ...Object.values(progress[lv] || {}).map((p) => p.score))));
   }
@@ -731,11 +912,15 @@
   }
 
   const switchHtml = (key, label, sub, on, attr = 'data-setting') =>
-    `<div class="setting"><div><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>
-     <button class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" ${attr}="${key}"></button></div>`;
+    `<div class="setting"><div><b>${t(label)}</b>${sub ? `<small>${t(sub)}</small>` : ''}</div>
+     <button class="switch" role="switch" aria-checked="${!!on}" aria-label="${t(label)}" ${attr}="${key}"></button></div>`;
 
   function renderSettings() {
-    $('#settings-list').innerHTML = SETTING_DEFS.map(([k, label, sub]) => switchHtml(k, label, sub, settings[k])).join('');
+    const langs = [['auto', t('Auto')], ['fr', 'Français'], ['en', 'English']];
+    $('#settings-list').innerHTML =
+      `<div class="setting lang-row"><div><b>${t('Langue')}</b></div><div class="seg lang-seg">${langs.map(([k, l]) =>
+        `<button data-lang="${k}" class="${(settings.lang || 'auto') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>` +
+      SETTING_DEFS.map(([k, label, sub]) => switchHtml(k, label, sub, settings[k])).join('');
     $('#btn-restart').hidden = !(ui.screen === 'game' && game && !game.mp);
   }
 
@@ -776,17 +961,17 @@
   function showModal({ art = '', title, text = '', stats: st = [], extra = '', actions }) {
     ui.modal = true;
     $('#modal-art').innerHTML = art;
-    $('#modal-title').textContent = title;
-    $('#modal-text').textContent = text;
+    $('#modal-title').textContent = tMsg(title);
+    $('#modal-text').textContent = tMsg(text);
     $('#modal-text').hidden = !text;
-    $('#modal-stats').innerHTML = st.map(([l, v, rec]) => `<div class="${rec ? 'record' : ''}"><span>${l}</span><b>${v}</b></div>`).join('');
+    $('#modal-stats').innerHTML = st.map(([l, v, rec]) => `<div class="${rec ? 'record' : ''}"><span>${tMsg(l)}</span><b>${v}</b></div>`).join('');
     $('#modal-extra').innerHTML = extra;
     const box = $('#modal-actions');
     box.innerHTML = '';
     for (const a of actions) {
       const b = document.createElement('button');
       b.className = 'btn' + (a.primary ? ' btn-primary' : a.ghost ? ' btn-ghost' : '');
-      b.textContent = a.label;
+      b.textContent = tMsg(a.label);
       b.onclick = a.onClick;
       box.appendChild(b);
     }
@@ -1129,9 +1314,9 @@
   async function renderMulti() {
     const localMode = ui.mpMode === 'local';
     for (const b of document.querySelectorAll('[data-mp-mode]')) b.classList.toggle('active', b.dataset.mpMode === ui.mpMode);
-    $('#mp-desc').textContent = localMode
+    $('#mp-desc').textContent = t(localMode
       ? 'Sans Internet : les iPhone se connectent directement entre eux (Bluetooth et Wi-Fi). Idéal en avion — laissez le Bluetooth et le Wi-Fi activés, même en mode avion.'
-      : 'Jusqu’à 4 joueurs sur la même grille, où qu’ils soient. Chacun voit la progression des autres en direct.';
+      : 'Jusqu’à 4 joueurs sur la même grille, où qu’ils soient. Chacun voit la progression des autres en direct.');
     const st = $('#server-status');
     if (localMode) {
       const ok = await nearbyAvailable();
@@ -1139,7 +1324,7 @@
       for (const c of document.querySelectorAll('.mp-card')) c.disabled = !ok;
       st.hidden = ok;
       st.className = 'server-status';
-      st.textContent = 'Le mode « À proximité » fonctionne dans l’app iPhone Neuf (pas dans le navigateur).';
+      st.textContent = t('Le mode « À proximité » fonctionne dans l’app iPhone Neuf (pas dans le navigateur).');
     } else {
       for (const c of document.querySelectorAll('.mp-card')) c.disabled = false;
       st.hidden = true;
@@ -1156,7 +1341,7 @@
       if (!online()) return;
       el.hidden = false;
       el.className = 'server-status';
-      el.textContent = 'Connexion au serveur… (au premier lancement, cela peut prendre jusqu’à une minute)';
+      el.textContent = t('Connexion au serveur… (au premier lancement, cela peut prendre jusqu’à une minute)');
     }, 1200);
     try {
       await api('/health');
@@ -1166,7 +1351,7 @@
       if (!online()) return;
       el.hidden = false;
       el.className = 'server-status bad';
-      el.textContent = 'Serveur multijoueur injoignable pour le moment. Réessayez dans un instant.';
+      el.textContent = t('Serveur multijoueur injoignable pour le moment. Réessayez dans un instant.');
     } finally {
       clearTimeout(slow);
     }
@@ -1178,14 +1363,14 @@
     $('#c-name').value = settings.pseudo || '';
     $('#c-levels').innerHTML = chipsHtml(c.level, 'data-c-level');
     $('#c-mistakes').innerHTML = MP_MISTAKES.map(([v, l]) =>
-      `<button data-c-mistakes="${v}" class="${c.mistakes === v ? 'active' : ''}" aria-label="${v ? v + ' erreurs' : 'Illimité'}">${l}</button>`).join('');
+      `<button data-c-mistakes="${v}" class="${c.mistakes === v ? 'active' : ''}" aria-label="${v ? plural(v, '{n} erreur', '{n} erreurs') : t('Illimité')}">${l}</button>`).join('');
     $('#c-toggles').innerHTML =
       switchHtml('notes', 'Notes autorisées', 'Le mode crayon est disponible', c.notes, 'data-c-toggle') +
       switchHtml('hints', 'Indices autorisés', '3 indices par joueur', c.hints, 'data-c-toggle');
     $('#c-error').hidden = true;
     $('#btn-create').disabled = false;
-    $('#btn-create').textContent = 'Créer la partie';
-    $('#create-title').textContent = ui.mpMode === 'local' ? 'Partie à proximité' : 'Créer une partie';
+    $('#btn-create').textContent = t('Créer la partie');
+    $('#create-title').textContent = t(ui.mpMode === 'local' ? 'Partie à proximité' : 'Créer une partie');
   }
 
   function renderJoinSheet() {
@@ -1193,15 +1378,15 @@
     $('#j-code').value = '';
     $('#j-error').hidden = true;
     $('#btn-join').disabled = false;
-    $('#btn-join').textContent = 'Rejoindre';
-    $('#join-title').textContent = ui.mpMode === 'local' ? 'Rejoindre à proximité' : 'Rejoindre une partie';
+    $('#btn-join').textContent = t('Rejoindre');
+    $('#join-title').textContent = t(ui.mpMode === 'local' ? 'Rejoindre à proximité' : 'Rejoindre une partie');
     $('#join-help').hidden = ui.mpMode !== 'local';
     setTimeout(() => $('#j-code').focus(), 300);
   }
 
   function formError(id, msg) {
     const el = $(id);
-    el.textContent = msg;
+    el.textContent = tMsg(msg);
     el.hidden = !msg;
   }
 
@@ -1224,7 +1409,7 @@
     if (game && game.mp) abandonCurrent();
     const btn = $('#btn-create');
     btn.disabled = true;
-    btn.textContent = 'Création…';
+    btn.textContent = t('Création…');
     formError('#c-error', '');
     try {
       settings.pseudo = name; saveSettings();
@@ -1245,7 +1430,7 @@
       if (ui.mpMode === 'local' && !mp) localStop();
       formError('#c-error', e.message || 'Impossible de créer la partie.');
       btn.disabled = false;
-      btn.textContent = 'Créer la partie';
+      btn.textContent = t('Créer la partie');
     }
   }
 
@@ -1258,18 +1443,18 @@
     if (game && game.mp) abandonCurrent();
     const btn = $('#btn-join');
     btn.disabled = true;
-    btn.textContent = 'Connexion…';
+    btn.textContent = t('Connexion…');
     formError('#j-error', '');
     try {
       settings.pseudo = name; saveSettings();
       if (ui.mpMode === 'local') {
         if (!(await nearbyAvailable())) throw new Error('Le mode « À proximité » est disponible dans l’app iPhone.');
         await localStop();
-        btn.textContent = 'Recherche de la partie…';
+        btn.textContent = t('Recherche de la partie…');
         const { hostId } = await Nearby.join({ code, displayName: name, timeout: 25 });
         local.isHost = false;
         local.hostId = hostId;
-        btn.textContent = 'Connexion…';
+        btn.textContent = t('Connexion…');
         const res = await localApi(`/rooms/${code}/join`, { name });
         mpEnterLobby(res, 'local');
       } else {
@@ -1280,7 +1465,7 @@
       if (ui.mpMode === 'local' && !mp) localStop();
       formError('#j-error', e.message || 'Impossible de rejoindre la partie.');
       btn.disabled = false;
-      btn.textContent = 'Rejoindre';
+      btn.textContent = t('Rejoindre');
     }
   }
 
@@ -1294,9 +1479,9 @@
 
   // ---------- salon
   function rulesHtml(s) {
-    const mistakes = s.mistakes ? `${s.mistakes} erreur${s.mistakes > 1 ? 's' : ''} max` : 'Erreurs illimitées';
+    const mistakes = s.mistakes ? plural(s.mistakes, '{n} erreur max', '{n} erreurs max') : t('Erreurs illimitées');
     return `<span>${LEVEL[s.level].name}</span><span>${mistakes}</span>` +
-      `<span class="${s.notes ? '' : 'off'}">Notes</span><span class="${s.hints ? '' : 'off'}">Indices</span>`;
+      `<span class="${s.notes ? '' : 'off'}">${t('Notes')}</span><span class="${s.hints ? '' : 'off'}">${t('Indices')}</span>`;
   }
 
   function renderLobby() {
@@ -1304,26 +1489,26 @@
     const r = mp.room;
     $('#lobby-code').textContent = r.code;
     const isLocal = mp.transport === 'local';
-    $('#lobby-mode').textContent = isLocal ? 'À proximité · sans Internet' : 'En ligne';
+    $('#lobby-mode').textContent = t(isLocal ? 'À proximité · sans Internet' : 'En ligne');
     $('#btn-share').hidden = isLocal;
-    $('#lobby-code-label').textContent = isLocal ? 'Code à donner aux joueurs à côté de vous' : 'Code de la partie';
+    $('#lobby-code-label').textContent = t(isLocal ? 'Code à donner aux joueurs à côté de vous' : 'Code de la partie');
     $('#lobby-rules').innerHTML = rulesHtml(r.settings);
     let html = '';
     for (let k = 0; k < 4; k++) {
       const p = r.players[k];
-      if (!p) { html += '<div class="player empty">En attente d’un joueur…</div>'; continue; }
+      if (!p) { html += `<div class="player empty">${t('En attente d’un joueur…')}</div>`; continue; }
       const me = p.id === mp.playerId;
       html += `<div class="player"><span class="dot" style="background:${p.color}"></span>
-        <span class="pname">${esc(p.name)}${p.id === r.host ? '<svg><use href="#i-crown"/></svg>' : ''}${me ? '<em>(vous)</em>' : ''}${p.online ? '' : '<em>hors ligne</em>'}</span>
-        <span class="state${p.ready ? ' ok' : ''}">${p.ready ? 'Prêt' : 'En attente'}</span></div>`;
+        <span class="pname">${esc(p.name)}${p.id === r.host ? '<svg><use href="#i-crown"/></svg>' : ''}${me ? `<em>${t('(vous)')}</em>` : ''}${p.online ? '' : `<em>${t('hors ligne')}</em>`}</span>
+        <span class="state${p.ready ? ' ok' : ''}">${t(p.ready ? 'Prêt' : 'En attente')}</span></div>`;
     }
     $('#lobby-players').innerHTML = html;
     const readyN = r.players.filter((p) => p.ready).length;
     $('#lobby-hint').textContent = r.players.length < 2
-      ? 'Partagez le code : la partie démarre dès qu’au moins 2 joueurs sont prêts.'
-      : `${readyN} / ${r.players.length} prêts — la partie démarre quand tout le monde est prêt.`;
+      ? t('Partagez le code : la partie démarre dès qu’au moins 2 joueurs sont prêts.')
+      : t('{ready} / {total} prêts — la partie démarre quand tout le monde est prêt.', { ready: readyN, total: r.players.length });
     const btn = $('#btn-ready');
-    btn.textContent = mp.ready ? 'Je ne suis plus prêt' : 'Je suis prêt';
+    btn.textContent = t(mp.ready ? 'Je ne suis plus prêt' : 'Je suis prêt');
     btn.classList.toggle('btn-primary', !mp.ready);
   }
 
@@ -1340,14 +1525,14 @@
 
   async function mpShare() {
     if (!mp) return;
-    const text = `Rejoins ma partie de sudoku sur Neuf avec le code ${mp.code} !`;
+    const text = t('Rejoins ma partie de sudoku sur Neuf avec le code {code} !', { code: mp.code });
     try {
       if (navigator.share) return await navigator.share({ title: 'Neuf — Sudoku', text, url: SHARE_URL });
     } catch (e) { if (e && e.name === 'AbortError') return; }
     try {
       await navigator.clipboard.writeText(`${text} ${SHARE_URL}`);
       toast('Invitation copiée');
-    } catch { toast(`Code : ${mp.code}`); }
+    } catch { toast(t('Code : {code}', { code: mp.code })); }
   }
 
   async function mpLeaveLobby() {
@@ -1435,7 +1620,7 @@
         const remote = !!r.paused;
         if (remote !== ui.paused) {
           ui.paused = remote;
-          if (remote && r.paused.by !== mp.playerId) { toast(`${r.paused.name} a mis la partie en pause`); haptic('light'); }
+          if (remote && r.paused.by !== mp.playerId) { toast(t('{name} a mis la partie en pause', { name: r.paused.name })); haptic('light'); }
           else if (!remote) toast('La partie reprend');
         }
         renderPause();
@@ -1524,10 +1709,10 @@
       const pct = p.status === 'won' ? 100 : p.progress;
       const label = p.status === 'won' ? (p.rank ? ordinal(p.rank) : '✓') : out ? (p.status === 'lost' ? '✕' : '—') : `${pct}%`;
       return `<div class="mp-bar${p.me ? ' me' : ''}${out ? ' out' : ''}" title="${esc(p.name)}">
-        <span class="n" style="color:${p.color}">${esc(p.me ? 'Vous' : p.name)}</span>
+        <span class="n" style="color:${p.color}">${esc(p.me ? t('Vous') : p.name)}</span>
         <div class="t"><i style="width:${pct}%;background:${p.color}"></i></div>
         <b style="color:${p.color}">${label}</b></div>`;
-    }).join('') + (over ? '<button class="lb-open" data-action="mp-results">Voir le classement</button>' : '');
+    }).join('') + (over ? `<button class="lb-open" data-action="mp-results">${t('Voir le classement')}</button>` : '');
   }
 
   function rankedPlayers() {
@@ -1541,7 +1726,7 @@
     const players = rankedPlayers();
     const finished = mp && mp.room && mp.room.status === 'finished';
     const best = players.find((p) => p.status === 'won' && p.time != null);
-    const errs = (n) => `${n} erreur${n > 1 ? 's' : ''}`;
+    const errs = (n) => plural(n, '{n} erreur', '{n} erreurs');
     const rows = players.map((p) => {
       const pos = p.status === 'won' ? p.rank || '✓' : '–';
       let main, sub;
@@ -1549,22 +1734,22 @@
         main = p.time != null ? fmtTime(p.time) : '…';
         sub = best && p !== best && p.time != null ? `+${fmtTime(p.time - best.time)} · ${errs(p.mistakes)}` : errs(p.mistakes);
       } else if (p.status === 'lost') {
-        main = 'Éliminé';
-        sub = `${p.progress} %${p.time != null ? ' · ' + fmtTime(p.time) : ''}`;
+        main = t('Éliminé');
+        sub = `${t('{n} %', { n: p.progress })}${p.time != null ? ' · ' + fmtTime(p.time) : ''}`;
       } else if (p.status === 'left') {
-        main = 'Abandon';
-        sub = `${p.progress} %`;
+        main = t('Abandon');
+        sub = t('{n} %', { n: p.progress });
       } else {
-        main = 'En cours…';
-        sub = `${p.progress} % · ${errs(p.mistakes)}`;
+        main = t('En cours…');
+        sub = `${t('{n} %', { n: p.progress })} · ${errs(p.mistakes)}`;
       }
       return `<div class="lb-row${p.me ? ' me' : ''}${p.status === 'won' ? '' : ' out'}">
         <span class="lb-pos${typeof pos === 'number' && pos <= 3 ? ' p' + pos : ''}">${pos}</span>
         <span class="dot" style="background:${p.color}"></span>
-        <span class="lb-name">${esc(p.name)}${p.me ? ' <em>(vous)</em>' : ''}</span>
+        <span class="lb-name">${esc(p.name)}${p.me ? ` <em>${t('(vous)')}</em>` : ''}</span>
         <span class="lb-time"><b>${main}</b><small>${sub}</small></span></div>`;
     }).join('');
-    return `<div class="leaderboard"><div class="lb-head"><span>${finished ? 'Classement final' : 'Classement provisoire'}</span><span>Temps</span></div>${rows}</div>`;
+    return `<div class="leaderboard"><div class="lb-head"><span>${t(finished ? 'Classement final' : 'Classement provisoire')}</span><span>${t('Temps')}</span></div>${rows}</div>`;
   }
 
   /** Garde chaque rencontre (pour de futures statistiques entre joueurs). */
@@ -1597,8 +1782,8 @@
       art: won ? '<div class="ring"><svg><use href="#i-check"/></svg></div>' : '<div class="ring bad"><svg><use href="#i-close"/></svg></div>',
       title: won ? (rank === 1 ? 'Victoire !' : 'Grille terminée !') : 'Éliminé',
       text: won
-        ? (rank ? `Vous terminez ${ordinal(rank)} en ${fmtTime(game.elapsed)}.` : `Terminé en ${fmtTime(game.elapsed)}.`)
-        : `Vous avez atteint ${mistakeCap()} erreur${mistakeCap() > 1 ? 's' : ''}.${mp && mp.room && mp.room.status === 'finished' ? '' : ' Suivez la fin de la partie :'}`,
+        ? (rank ? t('Vous terminez {rank} en {time}.', { rank: ordinal(rank), time: fmtTime(game.elapsed) }) : t('Terminé en {time}.', { time: fmtTime(game.elapsed) }))
+        : plural(mistakeCap(), 'Vous avez atteint {n} erreur.', 'Vous avez atteint {n} erreurs.') + (mp && mp.room && mp.room.status === 'finished' ? '' : ' ' + t('Suivez la fin de la partie :')),
       extra: `<div id="mp-results">${mp && mp.room ? resultsHtml() : ''}</div>`,
       actions: [
         { label: 'Retour à l’accueil', primary: true, onClick: () => { closeModal(); mpQuit(); showScreen('home'); } },
@@ -1678,6 +1863,13 @@
       ui.create[k] = !ui.create[k];
       ct.setAttribute('aria-checked', String(ui.create[k]));
       return;
+    }
+    const lg = t.closest('[data-lang]');
+    if (lg) {
+      if ((settings.lang || 'auto') === lg.dataset.lang) return;
+      settings.lang = lg.dataset.lang;
+      saveSettings();
+      return location.reload();
     }
     const sw = t.closest('[data-setting]');
     if (sw) {
@@ -1763,6 +1955,8 @@
   ui.mpMode = store.get('mpMode', 'online') === 'local' ? 'local' : 'online';
   // une session « à proximité » ne survit pas à un redémarrage de l'app
   if (mp && mp.transport === 'local') { mp = null; saveMp(); }
+  translateDOM();
+  if (lang === 'en') $('.about-link').setAttribute('href', 'privacy.html');
   applyTheme();
   buildBoard();
   buildNumpad();

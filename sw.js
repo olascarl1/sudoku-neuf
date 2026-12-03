@@ -1,8 +1,8 @@
 // Service worker : réseau d'abord, cache en secours -> l'app fonctionne hors ligne.
-const CACHE = 'neuf-v3';
+const CACHE = 'neuf-v4';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/puzzles.js',
-  'manifest.webmanifest', 'confidentialite.html', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'manifest.webmanifest', 'confidentialite.html', 'privacy.html', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {

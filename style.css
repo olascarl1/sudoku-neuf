@@ -724,3 +724,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .lb-row.out .lb-time b { font-size: 14px; color: var(--muted); }
 .lb-open { margin-top: 4px; height: 28px; border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 650; color: var(--ink); }
 .about-link { display: block; margin: 14px auto 0; text-align: center; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; }
+
+/* choix de la langue (réglages) */
+.lang-row { flex-wrap: wrap; }
+.lang-seg { margin: 0; flex: 0 1 260px; }
+.lang-seg button { padding: 7px 6px; font-size: 13.5px; }
